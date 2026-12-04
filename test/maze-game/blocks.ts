@@ -583,7 +583,9 @@ export function registerMazeBlocks() {
   javascriptGenerator.forBlock['maze_repeatTimes'] = function (block) {
     const times = block.getFieldValue('TIMES');
     const branch = javascriptGenerator.statementToCode(block, 'DO');
-    return `for (var count = 0; count < ${times}; count++) {\n${branch}}\n`;
+    const loopVar = javascriptGenerator.nameDB_!.getDistinctName(
+      'count', Blockly.Names.NameType.VARIABLE);
+    return `for (var ${loopVar} = 0; ${loopVar} < ${times}; ${loopVar}++) {\n${branch}}\n`;
   };
 
   javascriptGenerator.forBlock['maze_ifColor'] = function (block) {
@@ -661,6 +663,8 @@ export function registerMazeBlocks() {
   javascriptGenerator.forBlock['dance_repeat'] = function (block) {
     const times = block.getFieldValue('TIMES');
     const branch = javascriptGenerator.statementToCode(block, 'DO');
-    return `for (var count = 0; count < ${times}; count++) {\n${branch}}\n`;
+    const loopVar = javascriptGenerator.nameDB_!.getDistinctName(
+      'count', Blockly.Names.NameType.VARIABLE);
+    return `for (var ${loopVar} = 0; ${loopVar} < ${times}; ${loopVar}++) {\n${branch}}\n`;
   };
 }
