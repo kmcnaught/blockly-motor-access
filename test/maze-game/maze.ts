@@ -123,7 +123,7 @@ export const STAGES: StageConfig[] = [
     id: 4,
     name: 'MAZE_STAGE_4_NAME',
     concept: 'MAZE_STAGE_4_CONCEPT',
-    blocks: ['maze_moveForward', 'maze_turn', 'maze_repeatTimes', 'maze_forever', 'maze_ifColor'],
+    blocks: ['maze_moveForward', 'maze_turn', 'maze_forever', 'maze_ifColor'],
   },
   {
     id: 5,
