@@ -205,10 +205,21 @@ interface Skin {
   crashSound: string[]; // Paths to crash sound files
   crashType: CrashType; // Type of crash animation
   arrowColor?: string;  // Direction arrow fill color (defaults to white)
+  hideDirectionArrow?: boolean;  // Skip the overlay arrow when the body itself conveys direction
 }
 
 // Available character skins
 const SKINS: Skin[] = [
+  {
+    sprite: 'assets/arrow.png',
+    tiles: 'assets/tiles_space.png',
+    background: 'assets/bg_astro.jpg',
+    look: '#FFFFFF',
+    winSound: ['assets/win.mp3', 'assets/win.ogg'],
+    crashSound: ['assets/fail_pegman.mp3', 'assets/fail_pegman.ogg'],
+    crashType: CrashType.SPIN,
+    hideDirectionArrow: true,
+  },
   {
     sprite: 'assets/astro.png',
     tiles: 'assets/tiles_astro.png',
@@ -1643,6 +1654,7 @@ export class MazeGame {
   }
 
   private drawDirectionArrow(px: number, py: number, frame: number): void {
+    if (this.skin.hideDirectionArrow) return;
     if (frame >= 16) return; // no arrow during victory dance
 
     const angle = (frame / 16) * 2 * Math.PI;
