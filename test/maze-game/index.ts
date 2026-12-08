@@ -571,6 +571,9 @@ function updateWorkspaceForLevel(level: number) {
   // Update toolbox with level-appropriate blocks
   workspace.updateToolbox(getToolboxForLevel(level));
   resetFlyoutScroll();
+  // Toolbox swap can change flyout width, which changes the horizontal
+  // fit-zoom ceiling. Re-run layout so the ceiling is re-checked.
+  scheduleLayout();
 
   // Update max blocks - need to set the option and refresh
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

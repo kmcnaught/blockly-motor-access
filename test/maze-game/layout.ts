@@ -159,12 +159,17 @@ function checkCompactMode() {
   // (the scale wrapper shrinks when zoomed in, so CSS pixel heights decrease).
   // Threshold: level-selector (~74px) + canvas (min 200px) + game-controls (~76px)
   // + padding (48px) + instrBar (~50px) + header (~65px) = ~513px; use 540 for safety.
+  // Hysteresis: toggling compact changes the level-selector in/out of flex-flow,
+  // which itself shifts measured heights by ~20–30px — without a dead zone around
+  // the threshold the class would flap between frames.
   const containerHeight = mainContainer.offsetHeight;
-  const compactThreshold = 540;
+  const COMPACT_ENTER = 540;
+  const COMPACT_EXIT = 560;
+  const isCompact = gameContainer.classList.contains('compact');
 
-  if (containerHeight < compactThreshold) {
+  if (!isCompact && containerHeight < COMPACT_ENTER) {
     gameContainer.classList.add('compact');
-  } else {
+  } else if (isCompact && containerHeight > COMPACT_EXIT) {
     gameContainer.classList.remove('compact');
   }
 }
@@ -221,11 +226,19 @@ export function scheduleLayout(): void {
 }
 
 function doLayout(): void {
+  // Re-measure iOS text-zoom each layout pass; if it changed (user flipped the
+  // aA menu) re-apply the current pageZoom so the wrapper transform picks up
+  // the new factor.
+  const newTextZoom = measureTextZoom();
+  const textZoomChanged = Math.abs(newTextZoom - textZoomFactor) > 0.01;
+  textZoomFactor = newTextZoom;
+
   // Enforce the fit-zoom ceiling before distributing panels. This covers cases
   // where enforceFitZoom isn't triggered by a window resize — e.g. the user
   // increases screen padding, or a level change widens the Blockly flyout.
   const fit = fitZoomStep();
   if (pageZoom > fit) applyPageZoom(fit);
+  else if (textZoomChanged) applyPageZoom(pageZoom);
 
   checkCompactMode();                       // must run before applyPanelWidths (affects measureGameChromeV)
   applyPanelWidths();                       // re-distribute panels for current viewport
@@ -370,6 +383,45 @@ function applyPanelWidths(): void {
   }
 }
 
+// ========== TEXT ZOOM DETECTION ==========
+// iOS Safari's "aA" text-zoom scales CSS-rendered text but does not scale
+// SVG-based Blockly blocks, so at e.g. 150% text zoom the blocks look tiny
+// relative to surrounding UI text. We measure the user's effective text-zoom
+// by probing the rendered height of a known-size text node outside the scale
+// wrapper, then compound it into the visual scale applied to #page-scale-wrapper.
+//
+// The user-facing zoom buttons keep operating on pageZoom (label reads e.g.
+// "100%"); the real visual scale is pageZoom * textZoomFactor. computeFitZoom
+// divides by textZoomFactor so the zoom ceiling applies to the product.
+
+const TEXT_PROBE_FONT_PX = 100;
+let textZoomFactor = 1;
+let textZoomProbe: HTMLElement | null = null;
+
+function ensureTextZoomProbe(): void {
+  if (textZoomProbe && textZoomProbe.isConnected) return;
+  const p = document.createElement('div');
+  p.id = '__textZoomProbe';
+  p.textContent = 'M';
+  p.style.cssText =
+    'position:fixed;top:-9999px;left:-9999px;' +
+    `font-size:${TEXT_PROBE_FONT_PX}px;line-height:1;` +
+    'visibility:hidden;pointer-events:none;' +
+    // Explicitly enable text-size-adjust so the probe reflects iOS adjustments
+    // even if a reset stylesheet turned it off elsewhere.
+    '-webkit-text-size-adjust:auto;text-size-adjust:auto;';
+  // Append outside #page-scale-wrapper so the wrapper's own transform doesn't
+  // distort the measurement.
+  document.body.appendChild(p);
+  textZoomProbe = p;
+}
+
+function measureTextZoom(): number {
+  ensureTextZoomProbe();
+  const h = textZoomProbe?.offsetHeight ?? 0;
+  return h > 0 ? h / TEXT_PROBE_FONT_PX : 1;
+}
+
 // ========== PAGE ZOOM CONTROLS ==========
 
 const ZOOM_KEY = 'mazePageZoom';
@@ -408,10 +460,19 @@ export function computeFitZoom(): number {
   const fixedVertical = (headerEl?.offsetHeight ?? 65)
                       + (instrBar?.offsetHeight ?? 50)
                       + measureGameChromeV();
-  const MIN_MAZE_SIZE = 200; // minimum usable canvas
+  // Minimum usable canvas for fit-zoom calc. Lower than the previous 200
+  // because that value was capping zoom-in at ~1.1–1.3 on short viewports —
+  // a user zooming in deliberately accepts a smaller maze in exchange for
+  // bigger blocks. computePanelWidths has its own floor at 200 for the
+  // panel width, so this doesn't shrink the maze below 150 in practice.
+  const MIN_MAZE_SIZE = 150;
   const fitV = window.innerHeight / (fixedVertical + MIN_MAZE_SIZE);
 
-  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.min(fitH, fitV)));
+  // The visual scale applied to the wrapper is pageZoom * textZoomFactor, so
+  // the pageZoom ceiling is divided by textZoomFactor to keep the product
+  // within the viewport.
+  const base = Math.min(fitH, fitV) / textZoomFactor;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, base));
 }
 
 /** Fit zoom floored to the nearest ZOOM_STEP — the ceiling used by applyPageZoom. */
@@ -420,11 +481,19 @@ function fitZoomStep(): number {
 }
 
 function updateZoomButtons() {
-  const fitZoom = fitZoomStep();
+  // Enable zoom-in iff the next step would still fit, using raw computeFitZoom
+  // rather than fitZoomStep (floor). The floor-based check flaps when raw fit
+  // crosses a step boundary (e.g. 1.199 → floor 1.1, 1.201 → floor 1.2), which
+  // made the button appear stuck disabled at ~110–120%.
+  const fitRaw = computeFitZoom();
   const zoomOutBtn = document.getElementById('zoomOutBtn') as HTMLButtonElement;
   const zoomInBtn = document.getElementById('zoomInBtn') as HTMLButtonElement;
   if (zoomOutBtn) zoomOutBtn.disabled = pageZoom <= ZOOM_MIN;
-  if (zoomInBtn) zoomInBtn.disabled = pageZoom >= Math.min(ZOOM_MAX, fitZoom);
+  // 1e-9 epsilon for floating-point noise in the 0.1 arithmetic.
+  if (zoomInBtn) {
+    zoomInBtn.disabled =
+      pageZoom + ZOOM_STEP > Math.min(ZOOM_MAX, fitRaw) + 1e-9;
+  }
 }
 
 export function applyPageZoom(zoom: number) {
@@ -433,19 +502,24 @@ export function applyPageZoom(zoom: number) {
   pageZoom = Math.round(Math.max(ZOOM_MIN, Math.min(fitZoomStep(), zoom)) * 10) / 10;
 
   const wrapper = document.getElementById('page-scale-wrapper')!;
-  const size = 100 / pageZoom;
-  wrapper.style.width = `${size}vw`;
-  wrapper.style.height = `${size}vh`;
-  wrapper.style.transform = `scale(${pageZoom})`;
+  const totalScale = pageZoom * textZoomFactor;
+  const size = 100 / totalScale;
+  // dvw/dvh track the dynamic viewport (iOS address-bar show/hide) instead of
+  // the large-viewport fallback of vw/vh — otherwise content extends below the
+  // fold whenever Safari's address bar is visible.
+  wrapper.style.width = `${size}dvw`;
+  wrapper.style.height = `${size}dvh`;
+  wrapper.style.transform = `scale(${totalScale})`;
 
   // Remove any body zoom/size styles left over from previous approach
   (document.body.style as any)['zoom'] = '';
   document.body.style.width = '';
   document.body.style.height = '';
 
-  // Expose zoom level as a CSS variable so overlay divs outside the scale wrapper
-  // (e.g. .blocklyDropDownDiv, .blocklyWidgetDiv) can apply a matching transform.
-  document.documentElement.style.setProperty('--page-zoom', String(pageZoom));
+  // Expose the total visual scale as a CSS variable so overlay divs outside the
+  // scale wrapper (e.g. .blocklyDropDownDiv, .blocklyWidgetDiv) can match it.
+  // Uses totalScale (not pageZoom) so dropdowns stay aligned under iOS text zoom.
+  document.documentElement.style.setProperty('--page-zoom', String(totalScale));
 
   localStorage.setItem(ZOOM_KEY, String(pageZoom));
   const label = document.getElementById('zoomLabel');
@@ -555,10 +629,21 @@ export function initLayout(deps: LayoutDeps): void {
   // Load saved zoom
   pageZoom = parseFloat(localStorage.getItem(ZOOM_KEY) ?? '1');
 
+  // Measure iOS text-zoom once up front so the initial applyPageZoom below
+  // sizes the wrapper for the real total scale, not a 1× placeholder.
+  textZoomFactor = measureTextZoom();
+
   // Wire resize listeners
   window.addEventListener('resize', enforceFitZoom);
   window.addEventListener('resize', checkCompactMode);
   window.addEventListener('resize', checkGridModeLevelVisibility);
+  // iOS address-bar show/hide fires visualViewport.resize but not window.resize,
+  // so without this listener the fit ceiling doesn't update when the chrome
+  // appears and the Run button slips below the fold.
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', enforceFitZoom);
+    window.visualViewport.addEventListener('resize', checkCompactMode);
+  }
 
   // Wire sidebar toggle
   const sidebarToggle = document.getElementById('sidebarToggle');
@@ -595,4 +680,11 @@ export function initLayout(deps: LayoutDeps): void {
   scheduleLayout();
   checkCompactMode();
   checkGridModeLevelVisibility();
+
+  // Blockly's flyout width is not fully settled during the synchronous init
+  // (initial getFlyout()?.getWidth() can be 0 or a pre-render value). If no
+  // saved XML is loaded, the FINISHED_LOADING event never fires either, so the
+  // fit ceiling is never re-checked against the real flyout. Trigger one more
+  // layout after the microtask/rAF queue has drained to catch the final width.
+  requestAnimationFrame(() => requestAnimationFrame(() => scheduleLayout()));
 }
