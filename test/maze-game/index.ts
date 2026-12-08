@@ -560,6 +560,72 @@ workspace.addChangeListener((event) => {
   }
 });
 
+// Snap viewport back to the stack when a scroll/wheel leaves it with no
+// overlap with the block content at all. Prevents AT users (eye gaze wheel
+// emulation, trackpad flick, accidental scrollbar drag) from ending up on
+// blank workspace with no way back. Debounced so deliberate scrolling isn't
+// fought mid-gesture, and suppressed during level fades (metrics can be stale
+// mid-transition between clear and render).
+//
+// Timing invariant: SNAP_BACK_DEBOUNCE_MS must stay below the level-transition
+// duration (currently 300 ms fade-out + 300 ms fade-in = 600 ms end-to-end,
+// managed by the isTransitioning flag). The debounce fires long before
+// isTransitioning clears, so the guard catches it. If the fade is retuned
+// shorter than 200 ms, lower the debounce to match.
+const SNAP_BACK_DEBOUNCE_MS = 200;
+let snapBackTimer: number | undefined;
+workspace.addChangeListener((event) => {
+  if (event.type !== Blockly.Events.VIEWPORT_CHANGE) return;
+  if (snapBackTimer !== undefined) window.clearTimeout(snapBackTimer);
+  snapBackTimer = window.setTimeout(() => {
+    snapBackTimer = undefined;
+    if (Blockly.Gesture.inProgress()) return;
+    if (isTransitioning) return;
+    if (workspace.getTopBlocks(false).length === 0) return;
+    const view = workspace.getMetricsManager().getViewMetrics(true);
+    const content = workspace.getMetricsManager().getContentMetrics(true);
+    // Stale/empty content metrics (e.g. post-clear, pre-render) — bail.
+    if (content.width === 0 || content.height === 0) return;
+    const viewBottom = view.top + view.height;
+    const viewRight = view.left + view.width;
+    const contentBottom = content.top + content.height;
+    const contentRight = content.left + content.width;
+    const verticallyOverlaps = viewBottom > content.top && view.top < contentBottom;
+    const horizontallyOverlaps = viewRight > content.left && view.left < contentRight;
+    if (verticallyOverlaps && horizontallyOverlaps) return;
+    workspace.scroll(getGridCodingModeScrollX(), 0);
+  }, SNAP_BACK_DEBOUNCE_MS);
+});
+
+/**
+ * Diagnostic logging for toolbox updates. Added to help track down a reported
+ * incident where the flyout disappeared on a Dance Party level. Logs the call
+ * site, the number of toolbox items being installed, and the flyout state
+ * immediately after Blockly has processed the change.
+ */
+function logToolboxChange(
+  callSite: string,
+  contentsCount: number,
+): void {
+  const level = mazeGame.getLevel();
+  const hasGridClass = document.body.classList.contains('grid-coding-mode');
+  console.log(
+    `[toolbox-debug] ${callSite}: contents=${contentsCount} level=${level} ` +
+      `gridCoding=${isGridCodingMode} bodyGridClass=${hasGridClass}`,
+  );
+  queueMicrotask(() => {
+    const flyout = workspace.getFlyout();
+    if (!flyout) {
+      console.warn(`[toolbox-debug] ${callSite} after: NO FLYOUT`);
+      return;
+    }
+    console.log(
+      `[toolbox-debug] ${callSite} after: ` +
+        `flyout.isVisible=${flyout.isVisible()} width=${flyout.getWidth()}`,
+    );
+  });
+}
+
 /**
  * Update workspace configuration for a new level.
  * This updates both the toolbox and the maxBlocks limit.
@@ -568,7 +634,10 @@ function updateWorkspaceForLevel(level: number) {
   const maxBlocks = getMaxBlocksForLevel(level - 1, MazeGame.isPracticeModeEnabled());
 
   // Update toolbox with level-appropriate blocks
-  workspace.updateToolbox(getToolboxForLevel(level));
+  const toolboxDef = getToolboxForLevel(level) as Blockly.utils.toolbox.ToolboxInfo;
+  const count = Array.isArray(toolboxDef.contents) ? toolboxDef.contents.length : -1;
+  logToolboxChange('updateWorkspaceForLevel', count);
+  workspace.updateToolbox(toolboxDef);
 
   // Update max blocks - need to set the option and refresh
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2786,6 +2855,7 @@ function initializeGridCodingMode(): void {
 
   // Hide the toolbox/flyout by setting an empty toolbox
   // Grid3 provides the block selection UI externally
+  logToolboxChange('initializeGridCodingMode', 0);
   workspace.updateToolbox({kind: 'flyoutToolbox', contents: []});
 
   // Also try to hide the flyout directly
@@ -2863,6 +2933,21 @@ if (!hasLevelInUrl && currentExecutionMode === 'coding' && !isGridMode && !isGri
  */
 function performLevelTransition(newLevel: number, showBanner: boolean = true, showStageIntro: boolean = true) {
   if (isTransitioning) return;
+
+  // Grid coding mode is restricted to Stage 1 levels; the flyout is hidden
+  // via body.grid-coding-mode CSS. Letting the user slip past maxLevelForMode
+  // (through a stale URL, saved program, or external navigation) would land
+  // them on a level with a toolbox they can't see. Clamp defensively, and
+  // bail if the clamp collapses to a no-op (so we don't fire an empty fade).
+  if (isGridCodingMode && newLevel > maxLevelForMode) {
+    console.warn(
+      `[nav] grid-coding mode: refusing level ${newLevel} ` +
+        `(max=${maxLevelForMode}); clamping.`,
+    );
+    newLevel = maxLevelForMode;
+    if (newLevel === mazeGame.getLevel()) return;
+  }
+
   isTransitioning = true;
 
   // Reset replay flag when changing levels
@@ -2928,6 +3013,7 @@ function performLevelTransition(newLevel: number, showBanner: boolean = true, sh
       gridCodingModeController?.clear();
 
       // Re-hide the flyout (updateWorkspaceForLevel restored it)
+      logToolboxChange('performLevelTransition:gridCoding', 0);
       workspace.updateToolbox({kind: 'flyoutToolbox', contents: []});
       const flyout = workspace.getFlyout();
       if (flyout) {
