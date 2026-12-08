@@ -251,6 +251,10 @@ button {
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.2s;
+  /* Disables iOS's 300ms double-tap-to-zoom gesture on buttons (pinch-zoom on
+     the viewport is unaffected) so a quick repeated tap on the zoom / Run /
+     level buttons doesn't accidentally zoom the whole page. */
+  touch-action: manipulation;
 }
 
 button:hover {
