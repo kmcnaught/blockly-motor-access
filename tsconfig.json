@@ -8,6 +8,7 @@
     "module": "es2015",
     "moduleResolution": "bundler",
     "target": "es6",
+    "lib": ["es2020", "dom"],
     "strict": true,
     "typeRoots": ["./node_modules/@types", "./@types"]
   },
