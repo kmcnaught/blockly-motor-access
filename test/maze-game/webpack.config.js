@@ -49,6 +49,7 @@ module.exports = {
     compress: true,
     port: 8082,
     open: true,
+    allowedHosts: 'all',
     hot: false, // Disable HMR to prevent re-initialization issues
     liveReload: false, // Disable live reload for stability
     client: {

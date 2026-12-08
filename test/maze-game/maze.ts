@@ -204,6 +204,7 @@ interface Skin {
   winSound: string[];   // Paths to win sound files
   crashSound: string[]; // Paths to crash sound files
   crashType: CrashType; // Type of crash animation
+  arrowColor?: string;  // Direction arrow fill color (defaults to white)
 }
 
 // Available character skins
@@ -216,6 +217,7 @@ const SKINS: Skin[] = [
     winSound: ['assets/win.mp3', 'assets/win.ogg'],
     crashSound: ['assets/fail_astro.mp3', 'assets/fail_astro.ogg'],
     crashType: CrashType.SPIN,
+    arrowColor: '#FF6600',
   },
   {
     sprite: 'assets/wheelchair.png',
@@ -1607,6 +1609,7 @@ export class MazeGame {
       );
 
       this.ctx.restore();
+      this.drawDirectionArrow(px, py, frameIndex);
     } else {
       // Fallback rendering
       const centerX = px + this.squareSize / 2;
@@ -1637,6 +1640,57 @@ export class MazeGame {
       );
       this.ctx.stroke();
     }
+  }
+
+  private drawDirectionArrow(px: number, py: number, frame: number): void {
+    if (frame >= 16) return; // no arrow during victory dance
+
+    const angle = (frame / 16) * 2 * Math.PI;
+    const dx = Math.sin(angle);
+    const dy = -Math.cos(angle);
+
+    const centerX = px + this.squareSize / 2;
+    const centerY = py + this.squareSize / 2 - 5;
+
+    // Push further from center when facing up or down so the arrow clears the character's body.
+    // |dy| is 1 at north/south, 0 at east/west; lerp between normal (20/10) and pushed (27/17).
+    const verticalness = Math.abs(dy);
+    const tipDist = 20 + verticalness * 7;
+    const baseDist = 10 + verticalness * 7;
+
+    const tipX = centerX + dx * tipDist;
+    const tipY = centerY + dy * tipDist;
+    const baseX = centerX + dx * baseDist;
+    const baseY = centerY + dy * baseDist;
+    const perpX = -dy;
+    const perpY = dx;
+
+    this.ctx.save();
+    if (this.ghostRun) {
+      this.ctx.globalAlpha = 0.4;
+    }
+
+    const color = this.skin.arrowColor ?? '#FFFFFF';
+    const shaftBaseX = centerX + dx * (baseDist - 7);
+    const shaftBaseY = centerY + dy * (baseDist - 7);
+
+    // Draw shaft + head as one continuous path so there's no seam
+    this.ctx.beginPath();
+    this.ctx.moveTo(shaftBaseX + perpX * 2.5, shaftBaseY + perpY * 2.5);
+    this.ctx.lineTo(baseX + perpX * 2.5,      baseY + perpY * 2.5);
+    this.ctx.lineTo(baseX + perpX * 7,         baseY + perpY * 7);
+    this.ctx.lineTo(tipX,                       tipY);
+    this.ctx.lineTo(baseX - perpX * 7,         baseY - perpY * 7);
+    this.ctx.lineTo(baseX - perpX * 2.5,      baseY - perpY * 2.5);
+    this.ctx.lineTo(shaftBaseX - perpX * 2.5, shaftBaseY - perpY * 2.5);
+    this.ctx.closePath();
+    this.ctx.fillStyle = color;
+    this.ctx.fill();
+    this.ctx.strokeStyle = '#222222';
+    this.ctx.lineWidth = 1.5;
+    this.ctx.stroke();
+
+    this.ctx.restore();
   }
 
   /**
