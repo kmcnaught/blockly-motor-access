@@ -155,12 +155,17 @@ function checkCompactMode() {
   // (the scale wrapper shrinks when zoomed in, so CSS pixel heights decrease).
   // Threshold: level-selector (~74px) + canvas (min 200px) + game-controls (~76px)
   // + padding (48px) + instrBar (~50px) + header (~65px) = ~513px; use 540 for safety.
+  // Hysteresis: toggling compact changes the level-selector in/out of flex-flow,
+  // which itself shifts measured heights by ~20–30px — without a dead zone around
+  // the threshold the class would flap between frames.
   const containerHeight = mainContainer.offsetHeight;
-  const compactThreshold = 540;
+  const COMPACT_ENTER = 540;
+  const COMPACT_EXIT = 560;
+  const isCompact = gameContainer.classList.contains('compact');
 
-  if (containerHeight < compactThreshold) {
+  if (!isCompact && containerHeight < COMPACT_ENTER) {
     gameContainer.classList.add('compact');
-  } else {
+  } else if (isCompact && containerHeight > COMPACT_EXIT) {
     gameContainer.classList.remove('compact');
   }
 }
@@ -403,7 +408,12 @@ export function computeFitZoom(): number {
   const fixedVertical = (headerEl?.offsetHeight ?? 65)
                       + (instrBar?.offsetHeight ?? 50)
                       + measureGameChromeV();
-  const MIN_MAZE_SIZE = 200; // minimum usable canvas
+  // Minimum usable canvas for fit-zoom calc. Lower than the previous 200
+  // because that value was capping zoom-in at ~1.1–1.3 on short viewports —
+  // a user zooming in deliberately accepts a smaller maze in exchange for
+  // bigger blocks. computePanelWidths has its own floor at 200 for the
+  // panel width, so this doesn't shrink the maze below 150 in practice.
+  const MIN_MAZE_SIZE = 150;
   const fitV = window.innerHeight / (fixedVertical + MIN_MAZE_SIZE);
 
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.min(fitH, fitV)));
@@ -415,11 +425,19 @@ function fitZoomStep(): number {
 }
 
 function updateZoomButtons() {
-  const fitZoom = fitZoomStep();
+  // Enable zoom-in iff the next step would still fit, using raw computeFitZoom
+  // rather than fitZoomStep (floor). The floor-based check flaps when raw fit
+  // crosses a step boundary (e.g. 1.199 → floor 1.1, 1.201 → floor 1.2), which
+  // made the button appear stuck disabled at ~110–120%.
+  const fitRaw = computeFitZoom();
   const zoomOutBtn = document.getElementById('zoomOutBtn') as HTMLButtonElement;
   const zoomInBtn = document.getElementById('zoomInBtn') as HTMLButtonElement;
   if (zoomOutBtn) zoomOutBtn.disabled = pageZoom <= ZOOM_MIN;
-  if (zoomInBtn) zoomInBtn.disabled = pageZoom >= Math.min(ZOOM_MAX, fitZoom);
+  // 1e-9 epsilon for floating-point noise in the 0.1 arithmetic.
+  if (zoomInBtn) {
+    zoomInBtn.disabled =
+      pageZoom + ZOOM_STEP > Math.min(ZOOM_MAX, fitRaw) + 1e-9;
+  }
 }
 
 export function applyPageZoom(zoom: number) {
@@ -429,8 +447,11 @@ export function applyPageZoom(zoom: number) {
 
   const wrapper = document.getElementById('page-scale-wrapper')!;
   const size = 100 / pageZoom;
-  wrapper.style.width = `${size}vw`;
-  wrapper.style.height = `${size}vh`;
+  // dvw/dvh track the dynamic viewport (iOS address-bar show/hide) instead of
+  // the large-viewport fallback of vw/vh — otherwise content extends below the
+  // fold whenever Safari's address bar is visible.
+  wrapper.style.width = `${size}dvw`;
+  wrapper.style.height = `${size}dvh`;
   wrapper.style.transform = `scale(${pageZoom})`;
 
   // Remove any body zoom/size styles left over from previous approach
@@ -554,6 +575,13 @@ export function initLayout(deps: LayoutDeps): void {
   window.addEventListener('resize', enforceFitZoom);
   window.addEventListener('resize', checkCompactMode);
   window.addEventListener('resize', checkGridModeLevelVisibility);
+  // iOS address-bar show/hide fires visualViewport.resize but not window.resize,
+  // so without this listener the fit ceiling doesn't update when the chrome
+  // appears and the Run button slips below the fold.
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', enforceFitZoom);
+    window.visualViewport.addEventListener('resize', checkCompactMode);
+  }
 
   // Wire sidebar toggle
   const sidebarToggle = document.getElementById('sidebarToggle');
@@ -590,4 +618,11 @@ export function initLayout(deps: LayoutDeps): void {
   scheduleLayout();
   checkCompactMode();
   checkGridModeLevelVisibility();
+
+  // Blockly's flyout width is not fully settled during the synchronous init
+  // (initial getFlyout()?.getWidth() can be 0 or a pre-render value). If no
+  // saved XML is loaded, the FINISHED_LOADING event never fires either, so the
+  // fit ceiling is never re-checked against the real flyout. Trigger one more
+  // layout after the microtask/rAF queue has drained to catch the final width.
+  requestAnimationFrame(() => requestAnimationFrame(() => scheduleLayout()));
 }

@@ -23,7 +23,7 @@ body {
   background: #f5f5f5;
   overflow: hidden;
   overscroll-behavior: none;
-  height: 100vh; /* clipping container for the scaled wrapper */
+  height: 100dvh; /* clipping container for the scaled wrapper; dvh so iOS address bar doesn't push content below the fold */
   /* flex layout lives on #page-scale-wrapper */
 }
 
