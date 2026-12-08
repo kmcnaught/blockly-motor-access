@@ -6,7 +6,7 @@
 
 /**
  * @fileoverview Layout pipeline: panel sizing, page zoom, compact mode,
- * collapsible sidebar, and ResizeObserver wiring.
+ * and ResizeObserver wiring.
  */
 
 import * as Blockly from 'blockly/core';
@@ -174,43 +174,6 @@ function checkCompactMode() {
   }
 }
 
-// ========== COLLAPSIBLE SIDEBAR ==========
-
-let sidebarCollapsed = false;
-
-/**
- * Collapse the sidebar (game panel).
- */
-function collapseSidebar() {
-  if (!mainContainer) return;
-  mainContainer.classList.add('sidebar-collapsed');
-  sidebarCollapsed = true;
-  // Trigger layout after CSS transition completes
-  setTimeout(() => scheduleLayout(), 400);
-}
-
-/**
- * Expand the sidebar (game panel).
- */
-function expandSidebar() {
-  if (!mainContainer) return;
-  mainContainer.classList.remove('sidebar-collapsed');
-  sidebarCollapsed = false;
-  // Schedule layout after CSS transition completes
-  setTimeout(() => scheduleLayout(), 400);
-}
-
-/**
- * Toggle the sidebar collapsed state.
- */
-export function toggleSidebar() {
-  if (sidebarCollapsed) {
-    expandSidebar();
-  } else {
-    collapseSidebar();
-  }
-}
-
 // ========== LAYOUT PIPELINE ==========
 // scheduleLayout/doLayout coalesce all layout work (panel reflow, Blockly SVG
 // resize, narrow-class toggle, grid min-height) into a single rAF per frame.
@@ -350,7 +313,7 @@ function applyPanelWidths(): void {
 
   const canvasWrapper = gameContainer.querySelector('.canvas-wrapper') as HTMLElement | null;
 
-  if (d.isGridMode || sidebarCollapsed) {
+  if (d.isGridMode) {
     // Clear explicit widths/heights; CSS handles these modes
     blocklyContainer.style.flex = '';
     blocklyContainer.style.width = '';
@@ -430,6 +393,20 @@ const ZOOM_MAX = 2.0;
 const ZOOM_STEP = 0.1;
 
 let pageZoom = 1;
+
+/**
+ * The current in-page zoom factor applied via `transform: scale(...)` on
+ * `#page-scale-wrapper`. Anything that reads `getBoundingClientRect()`
+ * on an element inside the wrapper already sees viewport-correct coords
+ * (the transform propagates through), but helpers that compose their own
+ * viewport math from pre-transform values (e.g. Blockly's
+ * `wsToScreenCoordinates`, which adds workspace-origin offsets in logical
+ * CSS pixels to the already-transformed `getInjectionDiv().getBoundingClientRect().left`)
+ * need to fold this factor in to stay visually aligned.
+ */
+export function getPageZoom(): number {
+  return pageZoom;
+}
 
 export function computeFitZoom(): number {
   // Horizontal constraint — minimum total width needed by the two panels.
@@ -525,6 +502,12 @@ export function applyPageZoom(zoom: number) {
   const label = document.getElementById('zoomLabel');
   if (label) label.textContent = `${Math.round(pageZoom * 100)}%`;
   updateZoomButtons();
+
+  // Notify overlays painted on `document.body` (outside the scale wrapper)
+  // that read `getPageZoom()` for their own math — they won't see a
+  // window resize/scroll from this change, so without this event their
+  // positions would drift until the next incidental reflow.
+  window.dispatchEvent(new CustomEvent('page-zoom-changed', {detail: {zoom: pageZoom}}));
 }
 
 // ========== NARROW BLOCKLY DETECTION ==========
@@ -644,10 +627,6 @@ export function initLayout(deps: LayoutDeps): void {
     window.visualViewport.addEventListener('resize', enforceFitZoom);
     window.visualViewport.addEventListener('resize', checkCompactMode);
   }
-
-  // Wire sidebar toggle
-  const sidebarToggle = document.getElementById('sidebarToggle');
-  sidebarToggle?.addEventListener('click', toggleSidebar);
 
   // Wire zoom buttons
   document.getElementById('zoomOutBtn')?.addEventListener('click', () => {

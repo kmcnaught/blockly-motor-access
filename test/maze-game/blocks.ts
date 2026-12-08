@@ -28,29 +28,23 @@ const RIGHT_TURN = ' ↻';
 const MOVE_FORWARD = ' ↑';
 
 /**
- * Common HSV hue for all movement blocks.
+ * Block style names. Actual colours live in themes.ts; swap themes at
+ * runtime via workspace.setTheme(...).
  */
-const MOVEMENT_HUE = 290;
-
-/**
- * HSV hue for loop block.
- */
-const LOOPS_HUE = 120;
-
-/**
- * Common HSV hue for all logic blocks.
- */
-const LOGIC_HUE = 210;
+const MOVEMENT_STYLE = 'movement_blocks';
+const LOOPS_STYLE = 'loop_blocks';
+const LOGIC_STYLE = 'logic_blocks';
 
 /**
  * Shared hue for all dance-party blocks (warm magenta/pink).
+ * Dance blocks set colour directly because they aren't themed.
  */
 const DANCE_HUE = 320;
 
 /**
- * Skin ID for wheelchair character.
+ * Skin IDs that use the wheelchair character (standard + hi-contrast variant).
  */
-const WHEELCHAIR_SKIN_ID = 1;
+const WHEELCHAIR_SKIN_IDS: ReadonlySet<number> = new Set([1, 7]);
 
 /**
  * Current skin ID (updated via setCurrentSkin).
@@ -64,44 +58,57 @@ let currentSkinId = 0;
 export function setCurrentSkin(skinId: number, workspace?: Blockly.Workspace) {
   currentSkinId = skinId;
   if (workspace) {
-    const newSrc =
-      skinId === WHEELCHAIR_SKIN_ID
-        ? 'assets/wheel_forward.svg'
-        : 'assets/steps.svg';
+    applyForwardIconToWorkspace(workspace);
+  }
+}
 
-    // Update all moveForward blocks on the workspace
-    const blocks = workspace.getBlocksByType('maze_moveForward', false);
-    blocks.forEach((block) => {
+/**
+ * Re-apply the current forward icon to all `maze_moveForward` blocks
+ * (both workspace and flyout). Call this after a theme change — the
+ * icon source depends on both skin and effective theme, so flipping
+ * themes without touching the skin still needs an icon refresh.
+ */
+export function refreshForwardIcons(workspace: Blockly.Workspace) {
+  applyForwardIconToWorkspace(workspace);
+}
+
+function applyForwardIconToWorkspace(workspace: Blockly.Workspace) {
+  const newSrc = getForwardIconSrc();
+
+  const blocks = workspace.getBlocksByType('maze_moveForward', false);
+  blocks.forEach((block) => {
+    const imageField = block.getField('ICON') as Blockly.FieldImage;
+    if (imageField) {
+      imageField.setValue(newSrc);
+    }
+  });
+
+  // Also update blocks in the toolbox flyout.
+  const svgWorkspace = workspace as Blockly.WorkspaceSvg;
+  const flyout = svgWorkspace.getFlyout() || svgWorkspace.getToolbox()?.getFlyout();
+  if (flyout) {
+    const flyoutWorkspace = flyout.getWorkspace();
+    const flyoutBlocks = flyoutWorkspace.getBlocksByType('maze_moveForward', false);
+    flyoutBlocks.forEach((block) => {
       const imageField = block.getField('ICON') as Blockly.FieldImage;
       if (imageField) {
         imageField.setValue(newSrc);
       }
     });
-
-    // Also update blocks in the toolbox flyout
-    const svgWorkspace = workspace as Blockly.WorkspaceSvg;
-    // Try both: simple flyout (getFlyout on workspace) and category flyout (via toolbox)
-    const flyout = svgWorkspace.getFlyout() || svgWorkspace.getToolbox()?.getFlyout();
-    if (flyout) {
-      const flyoutWorkspace = flyout.getWorkspace();
-      const flyoutBlocks = flyoutWorkspace.getBlocksByType('maze_moveForward', false);
-      flyoutBlocks.forEach((block) => {
-        const imageField = block.getField('ICON') as Blockly.FieldImage;
-        if (imageField) {
-          imageField.setValue(newSrc);
-        }
-      });
-    }
   }
 }
 
 /**
- * Get the appropriate forward icon based on current skin.
+ * Get the appropriate forward icon based on current skin AND effective
+ * page theme. In HC the block body is white, so the standard white
+ * silhouette would vanish; use a dark variant of the same asset.
  */
 function getForwardIconSrc(): string {
-  return currentSkinId === WHEELCHAIR_SKIN_ID
-    ? 'assets/wheel_forward.svg'
-    : 'assets/steps.svg';
+  const isHc = document.documentElement.dataset.theme === 'hc';
+  const wheelchair = WHEELCHAIR_SKIN_IDS.has(currentSkinId);
+  const base = wheelchair ? 'wheel_forward' : 'steps';
+  const suffix = isHc ? '_hc' : '';
+  return `assets/${base}${suffix}.svg`;
 }
 
 /**
@@ -155,12 +162,17 @@ export function registerMazeBlocks() {
           width: 24,
           height: 28,
           name: 'ICON',
-          alt: 'forward',
+          // Decorative — the surrounding "move forward" text already
+          // describes the block. A non-empty alt would be doubled into
+          // assistive output (e.g. switch-scan TTS reads block.toString
+          // which concatenates message + field text → "move forward
+          // forward").
+          alt: '',
         },
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: MOVEMENT_HUE,
+      style: MOVEMENT_STYLE,
       tooltip: '%{BKY_MAZE_MOVE_FORWARD_TOOLTIP}',
       extensions: ['maze_forward_icon_init'],
     },
@@ -178,7 +190,7 @@ export function registerMazeBlocks() {
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: MOVEMENT_HUE,
+      style: MOVEMENT_STYLE,
       tooltip: '%{BKY_MAZE_TURN_TOOLTIP}',
     },
 
@@ -202,7 +214,7 @@ export function registerMazeBlocks() {
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: LOGIC_HUE,
+      style: LOGIC_STYLE,
       tooltip: '%{BKY_MAZE_IF_TOOLTIP}',
     },
 
@@ -230,7 +242,7 @@ export function registerMazeBlocks() {
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: LOGIC_HUE,
+      style: LOGIC_STYLE,
       tooltip: '%{BKY_MAZE_IFELSE_TOOLTIP}',
     },
 
@@ -254,7 +266,7 @@ export function registerMazeBlocks() {
         },
       ],
       previousStatement: null,
-      colour: LOOPS_HUE,
+      style: LOOPS_STYLE,
       tooltip: '%{BKY_MAZE_WHILE_TOOLTIP}',
     },
 
@@ -278,7 +290,7 @@ export function registerMazeBlocks() {
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: LOOPS_HUE,
+      style: LOOPS_STYLE,
       tooltip: '%{BKY_MAZE_REPEAT_TIMES_TOOLTIP}',
     },
 
@@ -302,7 +314,7 @@ export function registerMazeBlocks() {
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: LOGIC_HUE,
+      style: LOGIC_STYLE,
       tooltip: '%{BKY_MAZE_IF_COLOR_TOOLTIP}',
     },
 
@@ -330,7 +342,7 @@ export function registerMazeBlocks() {
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: LOGIC_HUE,
+      style: LOGIC_STYLE,
       tooltip: '%{BKY_MAZE_IF_COLOR_ELSE_TOOLTIP}',
     },
 

@@ -200,12 +200,13 @@ interface Skin {
   tiles: string;        // Path to tile set image
   background: string | false;  // Path to background image or false
   marker?: string;      // Path to goal marker image (defaults to marker.png)
-  look: string;         // Color for sonar look icon
+  look: string;         // Color for sonar look icon (also used as HC accent)
   winSound: string[];   // Paths to win sound files
   crashSound: string[]; // Paths to crash sound files
   crashType: CrashType; // Type of crash animation
   arrowColor?: string;  // Direction arrow fill color (defaults to white)
   hideDirectionArrow?: boolean;  // Skip the overlay arrow when the body itself conveys direction
+  highContrast?: boolean; // Opt in to the hi-contrast render path (black bg, enlarged marker, character halo)
 }
 
 // Available character skins
@@ -289,11 +290,27 @@ const SKINS: Skin[] = [
     crashSound: ['assets/fail_pegman.mp3', 'assets/fail_pegman.ogg'],
     crashType: CrashType.FLAIL,  // Misses the goal comically
   },
+  // High-contrast wheelchair skin for low-vision users.
+  // Sprite is a copy of wheelchair.png with frame 20 (the picker-chip slot,
+  // which the game never renders — frames 0-18 cover direction + victory)
+  // repainted as a yellow-halo chip so the picker clearly distinguishes HC
+  // from the standard wheelchair skin.
+  {
+    sprite: 'assets/wheelchair_hc.png',
+    tiles: 'assets/tiles_hc.png',
+    background: 'assets/bg_hc.png',
+    marker: 'assets/marker_hc.png',
+    look: '#FFE500',
+    winSound: ['assets/win.mp3', 'assets/win.ogg'],
+    crashSound: ['assets/fail_pegman.mp3', 'assets/fail_pegman.ogg'],
+    crashType: CrashType.STOP,
+    highContrast: true,
+  },
 ];
 
 // Map each possible tile shape to a sprite position in the tiles image.
-// Input: Binary string representing Centre/North/West/South/East squares.
-// Output: [x, y] coordinates of each tile's sprite in tiles.png (5x4 grid of 50x50 tiles).
+// Input: binary CNESW string — Centre/North/East/South/West path connectivity.
+// Output: [x, y] coordinates of the tile's sprite in tiles.png (5x4 grid of 50x50 tiles).
 const TILE_SHAPES: Record<string, [number, number]> = {
   '10010': [4, 0],  // Dead ends
   '10001': [3, 3],
@@ -1241,10 +1258,10 @@ export class MazeGame {
   }
 
   /**
-   * Check if the current skin is the wheelchair character.
+   * Check if the current skin is a wheelchair character (standard or hi-contrast).
    */
   public isWheelchairSkin(): boolean {
-    return this.skinId === 1;
+    return this.skinId === 1 || this.skinId === 7;
   }
 
   /**
@@ -1322,8 +1339,11 @@ export class MazeGame {
   // Callback for block highlighting during execution
   private highlightCallback: ((blockId: string | null) => void) | null = null;
 
-  // Callback for execution state changes (for UI updates like disabling Run button)
-  private executionStateCallback: ((isExecuting: boolean) => void) | null = null;
+  // Callbacks for execution state changes (for UI updates like disabling
+  // the Run button, and for switch-scan to pause its highlight cycle).
+  // Multiple subscribers — list, not slot — so independent consumers
+  // (Run-button disable in index.ts + SwitchScanController) coexist.
+  private executionStateCallbacks: Array<(isExecuting: boolean) => void> = [];
 
   /**
    * Register a callback to be called when execution completes.
@@ -1343,11 +1363,37 @@ export class MazeGame {
 
   /**
    * Register a callback to be called when execution state changes.
-   * Used for UI updates like disabling the Run button during execution.
+   * Used for UI updates like disabling the Run button during execution,
+   * and for the switch-scan controller to pause its highlight cycle.
+   * Multiple subscribers are supported and fire in registration order.
    * @param callback Function called with true when execution starts, false when it ends.
    */
   public onExecutionStateChange(callback: (isExecuting: boolean) => void): void {
-    this.executionStateCallback = callback;
+    this.executionStateCallbacks.push(callback);
+  }
+
+  /**
+   * Unregister a previously registered execution-state callback.
+   * The reference must match the one passed to onExecutionStateChange
+   * (so callers should keep a stable bound reference). No-op if the
+   * callback isn't registered.
+   * @param callback The callback to remove.
+   */
+  public offExecutionStateChange(
+    callback: (isExecuting: boolean) => void,
+  ): void {
+    const idx = this.executionStateCallbacks.indexOf(callback);
+    if (idx !== -1) this.executionStateCallbacks.splice(idx, 1);
+  }
+
+  /**
+   * Notify all execution-state callbacks. Wrapped in a helper so the
+   * three transition sites (start in `execute()`, cancel in `animate()`,
+   * finish in `showResult()`, plus reset()) stay consistent and easy to
+   * grep for.
+   */
+  private notifyExecutionState(isExecuting: boolean): void {
+    this.executionStateCallbacks.forEach((cb) => cb(isExecuting));
   }
 
   /**
@@ -1421,8 +1467,15 @@ export class MazeGame {
     const offsetX = (canvasSize - mazeWidth * this.scale) / 2;
     const offsetY = (canvasSize - mazeHeight * this.scale) / 2;
 
+    // Hi-contrast skin needs a black canvas and matching black border so the
+    // low-vision white-path / black-wall contrast carries through to the maze
+    // edges with no cream frame around it.
+    const hiContrast = !!this.skin.highContrast;
+    const clearColor = hiContrast ? '#000000' : '#F1EEE7';
+    const borderColor = hiContrast ? '#000000' : '#CCB';
+
     // Clear canvas
-    this.ctx.fillStyle = '#F1EEE7';
+    this.ctx.fillStyle = clearColor;
     this.ctx.fillRect(0, 0, canvasSize, canvasSize);
 
     // Apply scaling and centering transform
@@ -1435,13 +1488,12 @@ export class MazeGame {
       // Scale background to fit maze area
       this.ctx.drawImage(this.backgroundImage, 0, 0, mazeWidth, mazeHeight);
     } else {
-      // Clear maze area with light background
-      this.ctx.fillStyle = '#F1EEE7';
+      this.ctx.fillStyle = clearColor;
       this.ctx.fillRect(0, 0, mazeWidth, mazeHeight);
     }
 
     // Draw outer border
-    this.ctx.strokeStyle = '#CCB';
+    this.ctx.strokeStyle = borderColor;
     this.ctx.lineWidth = 1 / this.scale; // Compensate for scale
     this.ctx.strokeRect(0, 0, mazeWidth, mazeHeight);
 
@@ -1526,8 +1578,11 @@ export class MazeGame {
 
           // Draw finish marker with image if loaded
           if (square === SquareType.FINISH && this.markerImage && this.imagesLoaded) {
-            const markerWidth = 16;
-            const markerHeight = 27;
+            // Hi-contrast skin uses a larger marker so the goal reads at a
+            // glance for low-vision users.
+            const markerScale = this.skin.highContrast ? 1.25 : 1;
+            const markerWidth = 16 * markerScale;
+            const markerHeight = 27 * markerScale;
             this.ctx.drawImage(
               this.markerImage,
               px + (this.squareSize - markerWidth) / 2,
@@ -1573,6 +1628,44 @@ export class MazeGame {
     this.ctx.restore();
   }
 
+  private drawHcHalo(cx: number, cy: number, r: number): void {
+    this.ctx.save();
+    this.ctx.fillStyle = this.skin.look;
+    this.ctx.beginPath();
+    this.ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+    this.ctx.fill();
+    this.ctx.restore();
+  }
+
+  /**
+   * Direction-pointer triangle drawn on top of the sprite so it stays visible.
+   * Frame 0-15 encodes smooth rotation: 0 = N, 4 = E, 8 = S, 12 = W.
+   * Skipped for frames >= 16 (victory dance / crash).
+   */
+  private drawHcDirectionPointer(cx: number, cy: number, r: number, frame: number): void {
+    if (frame >= 16) return;
+    const angle = (frame / 16) * 2 * Math.PI;
+    const tipLen = r * 0.65;
+    const baseHalfAngle = Math.PI / 6;
+
+    const tipX = cx + Math.sin(angle) * (r + tipLen);
+    const tipY = cy - Math.cos(angle) * (r + tipLen);
+    const leftX = cx + Math.sin(angle - baseHalfAngle) * r;
+    const leftY = cy - Math.cos(angle - baseHalfAngle) * r;
+    const rightX = cx + Math.sin(angle + baseHalfAngle) * r;
+    const rightY = cy - Math.cos(angle + baseHalfAngle) * r;
+
+    this.ctx.save();
+    this.ctx.fillStyle = this.skin.look;
+    this.ctx.beginPath();
+    this.ctx.moveTo(tipX, tipY);
+    this.ctx.lineTo(leftX, leftY);
+    this.ctx.lineTo(rightX, rightY);
+    this.ctx.closePath();
+    this.ctx.fill();
+    this.ctx.restore();
+  }
+
   /**
    * Draw pegman at specified position with given frame.
    * @param x Grid x position (can be fractional for animation)
@@ -1595,9 +1688,16 @@ export class MazeGame {
       const destX = px + (this.squareSize - this.PEGMAN_WIDTH) / 2;
       const destY = py + (this.squareSize - this.PEGMAN_HEIGHT) / 2 - 5;
 
-      // Apply scale for visibility
       const centerX = px + this.squareSize / 2;
       const centerY = py + this.squareSize / 2 - 5;
+
+      // Hi-contrast skin: coloured halo under the character so its position
+      // reads as a bright accent against both black walls and white paths.
+      if (this.skin.highContrast) {
+        this.drawHcHalo(centerX, centerY + 5, this.squareSize * 0.35);
+      }
+
+      // Apply scale for visibility
       this.ctx.save();
       this.ctx.translate(centerX, centerY);
       this.ctx.scale(this.PEGMAN_SCALE, this.PEGMAN_SCALE);
@@ -1621,6 +1721,11 @@ export class MazeGame {
 
       this.ctx.restore();
       this.drawDirectionArrow(px, py, frameIndex);
+
+      // HC direction pointer sits on top of the sprite so it stays visible.
+      if (this.skin.highContrast) {
+        this.drawHcDirectionPointer(centerX, centerY + 5, this.squareSize * 0.35, frame);
+      }
     } else {
       // Fallback rendering
       const centerX = px + this.squareSize / 2;
@@ -1724,6 +1829,10 @@ export class MazeGame {
       // Center of the sprite in the cell
       const centerX = px + this.squareSize / 2;
       const centerY = py + this.squareSize / 2 - 5;
+
+      if (this.skin.highContrast) {
+        this.drawHcHalo(centerX, centerY + 5, this.squareSize * 0.35);
+      }
 
       // Save context, rotate around center, draw, restore
       this.ctx.save();
@@ -2302,9 +2411,10 @@ export class MazeGame {
       this.highlightCallback(null);
     }
 
-    // Notify UI that execution stopped (e.g., to re-enable Run button)
-    if (wasExecuting && this.executionStateCallback) {
-      this.executionStateCallback(false);
+    // Notify UI that execution stopped (e.g., to re-enable Run button,
+    // and for switch-scan to resume its highlight cycle).
+    if (wasExecuting) {
+      this.notifyExecutionState(false);
     }
 
     this.draw();
@@ -2591,10 +2701,9 @@ export class MazeGame {
     this.executing = true;
     this.animationCancelled = false;
 
-    // Notify UI that execution started (e.g., to disable Run button)
-    if (this.executionStateCallback) {
-      this.executionStateCallback(true);
-    }
+    // Notify UI that execution started (e.g., to disable Run button,
+    // and for switch-scan to pause its highlight cycle).
+    this.notifyExecutionState(true);
 
     // Clear log and reset execution state
     this.log = [];
@@ -2653,9 +2762,7 @@ export class MazeGame {
     // Check if animation was cancelled (e.g., by Reset button)
     if (this.animationCancelled) {
       this.executing = false;
-      if (this.executionStateCallback) {
-        this.executionStateCallback(false);
-      }
+      this.notifyExecutionState(false);
       return;
     }
 
@@ -2768,10 +2875,9 @@ export class MazeGame {
   private async showResult(): Promise<void> {
     this.executing = false;
 
-    // Notify UI that execution stopped (e.g., to re-enable Run button)
-    if (this.executionStateCallback) {
-      this.executionStateCallback(false);
-    }
+    // Notify UI that execution stopped (e.g., to re-enable Run button,
+    // and for switch-scan to resume its highlight cycle).
+    this.notifyExecutionState(false);
 
     // Clear block highlighting
     if (this.highlightCallback) {

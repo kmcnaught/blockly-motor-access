@@ -72,6 +72,17 @@ export class ConnectionHighlighter {
   /** Set of blocks that have highlights, used to detect overlapping descendants. */
   private highlightedBlocks: Set<BlockSvg> = new Set();
 
+  /**
+   * Snapshot of the `(local, neighbour, distance)` pairs drawn by the
+   * most recent `highlightValidConnections` call. Exposed via
+   * {@link getLastValidConnections} so external drivers (e.g. the maze
+   * game's switch-scan controller) can use the drawn highlights as the
+   * source of truth for their scan candidate list — avoiding the drift
+   * that occurs when a parallel enumeration runs on a different block
+   * state than the highlighter saw.
+   */
+  private lastValidConnections: ValidConnection[] = [];
+
   constructor(
     workspace: WorkspaceSvg,
     onConnectionClick?: (connection: RenderedConnection) => void,
@@ -143,6 +154,7 @@ export class ConnectionHighlighter {
       allConnections,
       localConnections,
     );
+    this.lastValidConnections = validConnections;
 
     // Apply visual highlighting to each valid connection
     // Sort by AST depth (parents first) so child highlights are added after and render on top
@@ -964,6 +976,61 @@ export class ConnectionHighlighter {
 
     this.highlightedElements.clear();
     this.highlightedBlocks.clear();
+    this.lastValidConnections = [];
+  }
+
+  /**
+   * Returns the `(local, neighbour, distance)` pairs produced by the
+   * most recent {@link highlightValidConnections} call — the drawn
+   * highlights, in the same order the highlighter processed them.
+   *
+   * Switch-scan uses this to drive its scan candidate list from the
+   * same source of truth as the on-screen green dots, avoiding drift
+   * between what the user sees as valid targets and what the scan
+   * cursor actually visits. Returns an empty array when no highlight
+   * pass has run (or after {@link clearHighlights}).
+   *
+   * @returns A fresh array of the last-drawn valid connections.
+   */
+  getLastValidConnections(): ValidConnection[] {
+    return this.lastValidConnections.slice();
+  }
+
+  /**
+   * Return the live viewport-space bounding rect of the drawn green
+   * highlight for `connection`, or null if no highlight is currently
+   * drawn for it. External scan drivers (switch-scan) use this to
+   * position their own outline so it visually surrounds the green
+   * highlight — a connection-point rect would be too small for
+   * statement notches (which extend to the right of the point).
+   *
+   * @param connection The target connection whose highlight bounds
+   *     the caller wants.
+   * @returns The highlight element's `getBoundingClientRect()`, or
+   *     `null` if no highlight is tracked for this connection.
+   */
+  getBoundsForConnection(connection: RenderedConnection): DOMRect | null {
+    for (const element of this.highlightedElements) {
+      if (this.elementToConnection.get(element) === connection) {
+        return element.getBoundingClientRect();
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Return the connection this highlight element represents, or null if
+   * the element isn't a tracked highlight. Switch-scan uses this to
+   * route "click a green dot to commit" through its own
+   * `handleSelect` path — otherwise the dot's own click handler would
+   * fire the Mover's commit via a parallel route that switch-scan has
+   * no hook into for frame cleanup.
+   *
+   * @param element A DOM element the caller suspects is a drawn highlight.
+   * @returns The target `RenderedConnection`, or `null` if not tracked.
+   */
+  getConnectionForElement(element: Element): RenderedConnection | null {
+    return this.elementToConnection.get(element) ?? null;
   }
 
   /**

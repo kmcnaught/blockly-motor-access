@@ -30,7 +30,11 @@ import {KeyboardDragStrategy} from '../keyboard_drag_strategy';
 import {Navigation} from '../navigation';
 import {clearMoveHints} from '../hints';
 import {MoveIndicatorBubble} from '../move_indicator';
-import {isWorkspaceElement, isBlocklyUIElement} from '../dom_utils';
+import {
+  isWorkspaceElement,
+  isBlocklyUIElement,
+  pulseBlockLandingGlow,
+} from '../dom_utils';
 
 /**
  * The distance to move an item, in workspace coordinates, when
@@ -220,6 +224,12 @@ export class Mover {
    * @returns True iff a move has successfully begun.
    * @param onMoveFinished Optional callback when move finishes.
    * @param isClickAndStick Whether this move is a click-and-stick operation.
+   * @param switchScanMode Whether this move is driven by the switch-scan
+   *     controller, which supplies its own scan cursor and commits via
+   *     an externally set `connectionCandidate`. When true, the
+   *     drag strategy still draws connection highlights but suppresses
+   *     the keyboard-mode affordances (initial preview offset, move
+   *     icon) that would otherwise fight the scan cursor.
    */
   startMove(
     workspace: WorkspaceSvg,
@@ -228,9 +238,10 @@ export class Mover {
     startPoint: RenderedConnection | null,
     onMoveFinished?: () => void,
     isClickAndStick = false,
+    switchScanMode = false,
   ) {
     if (draggable instanceof BlockSvg) {
-      this.patchDragStrategy(draggable, moveType, startPoint, onMoveFinished, isClickAndStick);
+      this.patchDragStrategy(draggable, moveType, startPoint, onMoveFinished, isClickAndStick, switchScanMode);
     } else if (draggable instanceof comments.RenderedWorkspaceComment) {
       this.moveIndicator = new MoveIndicatorBubble(draggable);
     }
@@ -307,11 +318,23 @@ export class Mover {
     // DON'T call updateTotalDelta() here - totalDelta should start at (0, 0)
     // The preview offset shown by forceShowPreview() is temporary visual feedback
     // and should NOT be reflected in totalDelta until the user actually moves
-    // In case a block is detached, ensure that it still retains focus
-    // (otherwise dragging will break). This is also the point a new block's
-    // initial insert position is scrolled into view.
-    workspace.getCursor().setCurNode(draggable);
-    draggable.getFocusableElement().addEventListener('blur', blurListener);
+    if (!switchScanMode) {
+      // Keyboard-move affordances we deliberately opt OUT of for the
+      // switch-scan driver:
+      //   - `setCurNode(draggable)` runs `scrollBoundsIntoView` on
+      //     the dragging block; combined with `ConnectionHighlighter`'s
+      //     `scrollListener` (registered moments later) it cascades
+      //     into updateHighlights during the detach window, which can
+      //     thrash layout.
+      //   - The blur listener auto-aborts / auto-commits the move on
+      //     any focus churn — appropriate when the user is driving
+      //     focus via arrow-keyboard navigation, but switch-scan owns
+      //     focus deliberately and routes abort through its own
+      //     `teardownPoppedFrame` hook; letting both paths fire can
+      //     double-abort or commit at the wrong moment.
+      workspace.getCursor().setCurNode(draggable);
+      draggable.getFocusableElement().addEventListener('blur', blurListener);
+    }
 
     // Register a keyboard shortcut under the key combos of all existing
     // keyboard shortcuts that commits the move before allowing the real
@@ -442,7 +465,7 @@ export class Mover {
       workspace.scroll(savedScrollX, savedScrollY);
     }
 
-    this.postDragEndCleanup(workspace, info);
+    this.postDragEndCleanup(workspace, info, true);
     return true;
   }
 
@@ -513,8 +536,14 @@ export class Mover {
    *
    * @param workspace The workspace on which we are moving.
    * @param info The info for the element.
+   * @param pulseOnLanding Flash a brief glow on the dragged block once it has
+   *     re-rendered at its destination. Set true for successful moves.
    */
-  private postDragEndCleanup(workspace: WorkspaceSvg, info: MoveInfo) {
+  private postDragEndCleanup(
+    workspace: WorkspaceSvg,
+    info: MoveInfo,
+    pulseOnLanding = false,
+  ) {
     this.moveIndicator?.dispose();
     this.moveIndicator = undefined;
     if (info.draggable instanceof BlockSvg) {
@@ -553,6 +582,10 @@ export class Mover {
       }
 
       getFocusManager().focusNode(info.draggable);
+
+      if (pulseOnLanding && info.draggable instanceof BlockSvg) {
+        pulseBlockLandingGlow(info.draggable);
+      }
     });
   }
 
@@ -619,7 +652,11 @@ export class Mover {
    * @param moveType Whether this is an insert or a move.
    * @param startPoint Where to start the move, or null to use the current
    *     location if any.
-   * @param onMoveFinished
+   * @param onMoveFinished Optional callback when move finishes.
+   * @param isClickAndStick Whether this move is a click-and-stick operation.
+   * @param switchScanMode Whether this move is driven by the switch-scan
+   *     controller. Suppresses keyboard-move affordances inside the
+   *     drag strategy; see `Mover.startMove`.
    */
   private patchDragStrategy(
     block: BlockSvg,
@@ -627,6 +664,7 @@ export class Mover {
     startPoint: RenderedConnection | null,
     onMoveFinished?: () => void,
     isClickAndStick = false,
+    switchScanMode = false,
   ) {
     // @ts-expect-error block.dragStrategy is private.
     const currentStrategy = block.dragStrategy;
@@ -645,6 +683,7 @@ export class Mover {
       this.highlightConnections,
       onMoveComplete,
       onMoveFinished,
+      switchScanMode,
     );
     keyboardDragStrategy.setFatterConnections(this.fatterConnections);
     keyboardDragStrategy.setConnectionSize(this.connectionSize);

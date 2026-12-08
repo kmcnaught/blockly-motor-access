@@ -26,17 +26,42 @@ import {javascriptGenerator} from 'blockly/javascript';
 import {KeyboardNavigation, TriggerMode} from '../../src/index';
 import {registerFlyoutCursor} from '../../src/flyout_cursor';
 import {registerNavigationDeferringToolbox} from '../../src/navigation_deferring_toolbox';
-import {registerMazeBlocks, setCurrentSkin} from './blocks';
+import {registerMazeBlocks, refreshForwardIcons, setCurrentSkin} from './blocks';
+import {themeFor} from './themes';
 import {MazeGame, getMaxBlocksForLevel, getStageForLevel, getFirstLevelIndexForStage, getLevelsForStage, getLevelConfig, isDanceLevel, STAGES, CODING_LEVELS, GRID_STAGES, getGridStageConfig, type ResultType, type GridStageConfig} from './maze';
 import {DanceStage} from './dance-stage';
 import {loadMessages, getBrowserLocale, msg, applyDataMsg, type SupportedLocale} from './messages';
 import {ImmediateModeController} from './immediate-mode';
 import {GridCodingModeController} from './grid-coding-mode';
+import {SwitchScanController, type HeaderDropdownSource} from './switch-scan-mode';
+import {SwitchScanSettings} from './switch-scan-settings';
+import {SwitchScanTts} from './switch-scan-tts';
+import {SwitchScanTouchAdapter} from './switch-scan-touch';
+import {
+  showTouchModeEntryOverlay,
+  showTouchModeIndicator,
+  showTouchModeRefreshPrompt,
+  type TouchIndicatorHandle,
+} from './switch-scan-touch-overlay';
 import {PaddingControlsManager} from './padding-controls';
 import {Dialog, AutoCloseDialog} from './dialogs';
 import {launchConfetti} from './confetti';
 import {MODE_SPECS, getCurrentLayoutMode, initLayout, scheduleLayout} from './layout';
 import {initFlyoutPagination, updateFlyoutPagination, resetFlyoutScroll} from './flyout-pagination';
+import {
+  resolveThemeSetting,
+  resolveEffectiveTheme,
+  applyTheme,
+  persistThemeSetting,
+  installThemeListeners,
+  type ThemeSetting,
+  type EffectiveTheme,
+} from './theme';
+
+// Apply the resolved page theme as early as possible so chrome surfaces
+// paint under the right palette on first frame.
+let currentThemeSetting: ThemeSetting = resolveThemeSetting();
+applyTheme(resolveEffectiveTheme(currentThemeSetting));
 
 // ========== URL PARAMETER UTILITIES ==========
 
@@ -94,6 +119,258 @@ const isGridMode = getStringParamFromUrl('grid', '0') === '1' && getInitialExecu
 // Grid coding mode flag (active when grid=1 URL param AND mode=coding)
 // Keyboard commands insert blocks AND execute immediately
 const isGridCodingMode = getStringParamFromUrl('grid', '0') === '1' && getInitialExecutionMode() === 'coding';
+
+// Switch-scan input mode (Phase 1 scaffold).
+// Activated by ?inputMode=switch-scan. Mutually exclusive with grid coding mode.
+// Key bindings use KeyboardEvent.key values: ' ' (Space) and 'Enter' by default.
+// See PLAN_switch_scanning.md for the full design.
+const inputMode = getStringParamFromUrl('inputMode', '');
+const isSwitchScanMode = inputMode === 'switch-scan';
+
+// ========== SWITCH SCAN SETTINGS RESOLUTION (Phase 2 Step C) ==========
+// localStorage keys for persisted switch-scan settings. The `mazeSwitchScan.`
+// prefix matches PLAN_switch_scanning.md lines 189-190. Values are stored as
+// raw KeyboardEvent.key strings (so Space is the literal " ", not "Space");
+// SwitchScanController.normalizeKey() still handles the friendly URL alias.
+const SWITCH_SCAN_LS_KEYS = {
+  advance: 'mazeSwitchScan.switchAdvance',
+  select: 'mazeSwitchScan.switchSelect',
+  // Optional third "Back" switch — pops one frame up the scan stack.
+  // Default 'Escape'; empty string disables the binding.
+  back: 'mazeSwitchScan.switchBack',
+  mode: 'mazeSwitchScan.mode',
+  // TTS on/off. Stored as the literal string 'on' / 'off'
+  // so the resolver helper can compare without parsing.
+  audio: 'mazeSwitchScan.audio',
+  // Auto-scan period in ms. Stored as a string ("1500") so the
+  // resolveSwitchScanSetting helper can reuse its string-typed plumbing;
+  // parsing / clamping happens at the call site.
+  scanSpeedMs: 'mazeSwitchScan.scanSpeedMs',
+  // First-tick bonus as an integer percent (0 - 100). The host
+  // converts to a multiplier at consumption (`1 + percent / 100`).
+  // Stored as a string ("20") for the same resolver symmetry as
+  // scanSpeedMs.
+  scanBonusPercent: 'mazeSwitchScan.scanBonusPercent',
+  // Whether the user has switch access enabled (the unified settings
+  // modal's "Switch access" checkbox). 'on' / 'off' for symmetry with
+  // the audio flag. Migrated from the older URL-only ?inputMode=
+  // switch-scan gate by the settings refactor (todo.md #1).
+  enabled: 'mazeSwitchScan.enabled',
+  // Input method: 'keyboard' (default) or 'touch'. Touch mode activates
+  // at page load through the countdown overlay; mid-session changes
+  // persist here but never bind the touch adapter until reload.
+  inputMode: 'mazeSwitchScan.inputMode',
+  // Swipe direction that advances scan in touch mode: 'left' or 'right'.
+  touchSwipeAdvance: 'mazeSwitchScan.touchSwipeAdvance',
+} as const;
+
+// Auto-scan timing bounds. Match the slider's `min`/`max`/
+// `step` in `index.html` so a hand-edited URL or stale localStorage
+// can't push the timer to an unusably fast (<500ms) or slow (>4s) period.
+const SCAN_SPEED_MIN_MS = 500;
+const SCAN_SPEED_MAX_MS = 4000;
+const SCAN_SPEED_DEFAULT_MS = 1500;
+
+// First-tick bonus bounds (integer percent). 0% = no bonus (first
+// tick fires at raw scanSpeedMs); 100% = 2× scanSpeedMs on the first
+// tick after each transition. Match the slider in `index.html`.
+const SCAN_BONUS_MIN_PERCENT = 0;
+const SCAN_BONUS_MAX_PERCENT = 100;
+const SCAN_BONUS_DEFAULT_PERCENT = 20;
+
+type SwitchScanModeValue = 'step' | 'auto';
+
+/**
+ * Resolve a switch-scan setting using URL > localStorage > default
+ * precedence. Pulled out so all three settings (advance key, select
+ * key, mode) share the same resolution rule and so a unit test or
+ * future caller can hit it directly.
+ *
+ * The URL value, if present, wins outright — we don't normalize or
+ * validate it here; the controller's normalizeKey() handles the
+ * Space alias and the rest is passed through verbatim.
+ *
+ * @param urlParam URL query-string parameter name (e.g. 'switchAdvance').
+ * @param lsKey    localStorage key (e.g. 'mazeSwitchScan.switchAdvance').
+ * @param defaultValue Fallback when neither source has a value.
+ */
+function resolveSwitchScanSetting(
+  urlParam: string,
+  lsKey: string,
+  defaultValue: string,
+): string {
+  // URL wins.
+  const urlVal = getStringParamFromUrl(urlParam, '');
+  if (urlVal !== '') return urlVal;
+
+  // Else localStorage. An empty string in storage is treated as
+  // "not set" — the setter never writes an empty value, so this is
+  // either a corrupted/manual entry or genuinely missing.
+  try {
+    const lsVal = window.localStorage?.getItem(lsKey);
+    if (lsVal !== null && lsVal !== '') return lsVal;
+  } catch (e) {
+    // Storage access can throw in SecurityError contexts — fall through.
+  }
+
+  return defaultValue;
+}
+
+// Whether any switch-scan URL param is currently in effect. Drives the
+// "URL settings active" note in the settings modal so users understand
+// why a Save doesn't show up after reload while ?switchAdvance=… is
+// still in the URL.
+const switchScanUrlOverrideActive =
+  getStringParamFromUrl('switchAdvance', '') !== '' ||
+  getStringParamFromUrl('switchSelect', '') !== '' ||
+  getStringParamFromUrl('switchBack', '') !== '' ||
+  getStringParamFromUrl('scanMode', '') !== '' ||
+  // scanAudio joins the URL-override family so the modal's
+  // "URL settings active" note appears whenever audio is being forced.
+  getStringParamFromUrl('scanAudio', '') !== '' ||
+  // scanSpeedMs joins the family for the same reason — a
+  // ?scanSpeedMs=… URL override should surface the "URL settings active"
+  // note so the user understands why their saved value isn't winning.
+  getStringParamFromUrl('scanSpeedMs', '') !== '' ||
+  // scanBonusPercent joins the family too so a URL override of the
+  // first-tick bonus surfaces the note.
+  getStringParamFromUrl('scanBonusPercent', '') !== '';
+
+const switchAdvanceKey = resolveSwitchScanSetting(
+  'switchAdvance',
+  SWITCH_SCAN_LS_KEYS.advance,
+  ' ',
+);
+const switchSelectKey = resolveSwitchScanSetting(
+  'switchSelect',
+  SWITCH_SCAN_LS_KEYS.select,
+  'Enter',
+);
+// Optional Back switch. URL param `?switchBack=` (empty value) disables
+// the binding; an explicit `Escape` (default) or any other key enables.
+// We can't reuse resolveSwitchScanSetting here because that helper
+// treats '' as "not set" and falls through to default — but for back
+// '' is a meaningful "disabled" value (the user clicked Clear in the
+// settings panel and we persisted that choice). So we read URL ->
+// localStorage -> 'Escape' manually, treating '' as a real value at
+// both URL and LS levels.
+const switchBackKey: string = (() => {
+  // URL wins even when empty: ?switchBack= explicitly disables.
+  const urlPresent = window.location.search.includes('switchBack=');
+  if (urlPresent) return getStringParamFromUrl('switchBack', '');
+  try {
+    const lsVal = window.localStorage?.getItem(SWITCH_SCAN_LS_KEYS.back);
+    // null === never written; '' === explicitly disabled.
+    if (lsVal !== null) return lsVal;
+  } catch (e) {
+    // SecurityError contexts — fall through to default.
+  }
+  return 'Escape';
+})();
+const switchScanInitialMode: SwitchScanModeValue = (() => {
+  const v = resolveSwitchScanSetting(
+    'scanMode',
+    SWITCH_SCAN_LS_KEYS.mode,
+    'step',
+  );
+  return v === 'auto' ? 'auto' : 'step';
+})();
+
+// TTS — resolve `?scanAudio=on/off` > localStorage > 'off'.
+// Stored as string ('on' / 'off') so the same resolver helper works;
+// converted to boolean here for the controller / settings interface.
+// Default is intentionally OFF (design doc lines 223-235): switch
+// users with audio off should see ZERO change from non-TTS builds.
+const switchScanInitialAudio: boolean = (() => {
+  const v = resolveSwitchScanSetting(
+    'scanAudio',
+    SWITCH_SCAN_LS_KEYS.audio,
+    'off',
+  );
+  return v === 'on';
+})();
+
+// Resolve `?scanSpeedMs=…` > localStorage > 1500.
+// Stored as a string for resolver consistency; parseInt + NaN fallback +
+// clamp to the slider's [SCAN_SPEED_MIN_MS, SCAN_SPEED_MAX_MS] range
+// keeps a corrupted LS entry or hand-edited URL from producing a runaway
+// (sub-100ms) or stalled (multi-second) timer.
+const switchScanInitialScanSpeedMs: number = (() => {
+  const v = resolveSwitchScanSetting(
+    'scanSpeedMs',
+    SWITCH_SCAN_LS_KEYS.scanSpeedMs,
+    String(SCAN_SPEED_DEFAULT_MS),
+  );
+  const parsed = parseInt(v, 10);
+  if (!Number.isFinite(parsed)) return SCAN_SPEED_DEFAULT_MS;
+  return Math.min(
+    SCAN_SPEED_MAX_MS,
+    Math.max(SCAN_SPEED_MIN_MS, parsed),
+  );
+})();
+
+// Resolve `?scanBonusPercent=…` > localStorage > 20.
+// Stored as a string for resolver consistency; parseInt + NaN
+// fallback + clamp to [SCAN_BONUS_MIN_PERCENT, SCAN_BONUS_MAX_PERCENT]
+// keeps a hand-edited URL (e.g. `?scanBonusPercent=99999`) or a
+// corrupted LS entry from producing a runaway factor.
+const switchScanInitialBonusPercent: number = (() => {
+  const v = resolveSwitchScanSetting(
+    'scanBonusPercent',
+    SWITCH_SCAN_LS_KEYS.scanBonusPercent,
+    String(SCAN_BONUS_DEFAULT_PERCENT),
+  );
+  const parsed = parseInt(v, 10);
+  if (!Number.isFinite(parsed)) return SCAN_BONUS_DEFAULT_PERCENT;
+  return Math.min(
+    SCAN_BONUS_MAX_PERCENT,
+    Math.max(SCAN_BONUS_MIN_PERCENT, parsed),
+  );
+})();
+
+// Touch-mode settings: input method + swipe direction. Both persist
+// independently of the main switch-access enable flag — flipping the
+// input dropdown while enabled doesn't unbind keyboard; touch mode
+// only takes effect on reload.
+const switchScanInitialInputMode: 'keyboard' | 'touch' = (() => {
+  const v = resolveSwitchScanSetting(
+    'switchInputMode',
+    SWITCH_SCAN_LS_KEYS.inputMode,
+    'keyboard',
+  );
+  return v === 'touch' ? 'touch' : 'keyboard';
+})();
+
+const switchScanInitialTouchSwipeAdvance: 'left' | 'right' = (() => {
+  const v = resolveSwitchScanSetting(
+    'touchSwipeAdvance',
+    SWITCH_SCAN_LS_KEYS.touchSwipeAdvance,
+    'left',
+  );
+  return v === 'right' ? 'right' : 'left';
+})();
+
+// Settings refactor (todo.md #1): the "Switch access" checkbox in the
+// unified settings modal is now the live source of truth for whether
+// switch scan is enabled. On first load we resolve its initial state
+// from:
+//   - `?inputMode=switch-scan` URL param (back-compat with old links),
+//   - localStorage `mazeSwitchScan.enabled` ('on' / 'off'),
+//   - else default ON (two-switch step scan — the target audience for
+//     this build).
+// Grid mode is mutually exclusive and forces this to false.
+const switchScanInitialEnabled: boolean = (() => {
+  if (isGridMode || isGridCodingMode) return false;
+  if (isSwitchScanMode) return true;
+  try {
+    const v = window.localStorage?.getItem(SWITCH_SCAN_LS_KEYS.enabled);
+    if (v === 'on') return true;
+    if (v === 'off') return false;
+    return true;
+  } catch (e) {
+    return true;
+  }
+})();
 
 // Current grid stage (1 = immediate execution, 2 = delayed execution)
 // Only used when isGridCodingMode is true
@@ -383,9 +660,16 @@ function getInitialLevel(): number {
 const initialLevel = getInitialLevel();
 const initialMaxBlocks = getMaxBlocksForLevel(initialLevel - 1, currentExecutionMode === 'practice');
 
+function pickBlocklyTheme(effective: EffectiveTheme): Blockly.Theme {
+  if (effective === 'hc') return themeFor('high-contrast');
+  if (effective === 'dark') return themeFor('dark');
+  return themeFor('default');
+}
+
 // Initialize Blockly workspace with level-specific configuration
 const workspace = Blockly.inject('blocklyDiv', {
   renderer: 'zelos',
+  theme: pickBlocklyTheme(resolveEffectiveTheme(currentThemeSetting)),
   toolbox: getToolboxForLevel(initialLevel),
   trashcan: false,
   maxBlocks: initialMaxBlocks === Infinity ? undefined : initialMaxBlocks,
@@ -681,18 +965,13 @@ const blockMovementMode: BlockMovementMode = savedMovementMode ?? 'both';
 const clickToMoveEnabled = blockMovementMode !== 'drag';
 const mouseDragEnabled = blockMovementMode !== 'click-to-move';
 
-// Load saved highlight size preference from localStorage
-type HighlightSize = 'minimal' | 'medium' | 'large';
-const savedHighlightSize = localStorage.getItem('mazeHighlightSize') as HighlightSize | null;
-const highlightSize: HighlightSize = savedHighlightSize ?? 'large';
-
 // Apply saved block movement preferences
 keyboardNavigation.setKeepBlockOnMouse(false);
 keyboardNavigation.setAllowDropOnEmptyWorkspace(false);
 keyboardNavigation.setClickToMoveEnabled(clickToMoveEnabled);
 keyboardNavigation.setMouseDragEnabled(mouseDragEnabled);
 keyboardNavigation.setSingleBlockDragMode(true);
-keyboardNavigation.setConnectionSize(highlightSize);
+keyboardNavigation.setConnectionSize('large');
 
 // Monkey-patch Blockly's BlockDragStrategy to respect single-block drag setting
 // This makes the setting work for both mouse drags and keyboard drags
@@ -815,9 +1094,30 @@ keyboardNavigation.setOnMoveFinishedCallback(() => {
   Blockly.Toast.hide(workspace, 'maze_move_mode_hint');
 });
 
-// Initialize maze game (URL param > localStorage > default)
-const urlSkin = getIntegerParamFromUrl('skin', -1, 3);
-const savedSkin = urlSkin >= 0 ? urlSkin : parseInt(localStorage.getItem('mazeGameSkin') || '0', 10);
+// Initialize maze game (URL param > localStorage > theme-aware default).
+// If no skin has ever been chosen AND the effective theme is HC, default
+// to the Wheelchair HC skin so the canvas matches the HC chrome. First
+// load only — once a skin is persisted (either via explicit choice or
+// via the auto-select below being saved), it sticks regardless of
+// subsequent theme changes.
+const WHEELCHAIR_HC_SKIN_ID = 7;
+const DEFAULT_SKIN_ID = 0;
+const urlSkin = getIntegerParamFromUrl('skin', -1, 7);
+let savedSkin: number;
+if (urlSkin >= 0) {
+  savedSkin = urlSkin;
+} else {
+  const stored = localStorage.getItem('mazeGameSkin');
+  const parsed = stored !== null ? parseInt(stored, 10) : NaN;
+  if (!isNaN(parsed)) {
+    savedSkin = parsed;
+  } else {
+    savedSkin =
+      resolveEffectiveTheme(currentThemeSetting) === 'hc'
+        ? WHEELCHAIR_HC_SKIN_ID
+        : DEFAULT_SKIN_ID;
+  }
+}
 setCurrentSkin(savedSkin, workspace); // Set initial skin for block icons
 
 // Set up practice mazes if starting in practice mode
@@ -962,10 +1262,11 @@ const immediateModeController = new ImmediateModeController(
   mazeGame
 );
 
-// Initialize Grid coding mode controller (only created if in Grid coding mode)
+// Initialize Grid coding mode controller (only created if in Grid coding mode).
+// Mutually exclusive with switch-scan mode — don't instantiate both.
 let gridCodingModeController: GridCodingModeController | null = null;
 
-if (isGridCodingMode) {
+if (isGridCodingMode && !isSwitchScanMode) {
   gridCodingModeController = new GridCodingModeController(workspace, mazeGame);
 
   // Set initial execution mode based on grid stage
@@ -1110,6 +1411,12 @@ function setExecutionMode(mode: ExecutionMode): void {
   updateUrlState();
   // Update padding controls visibility based on mode
   paddingManager?.setMode(false, false); // Neither grid mode nor grid coding mode in normal toggle
+  // The set of scannable regions depends on which panel is visible
+  // (workspace/toolbox in coding mode vs. practice-controls in practice
+  // mode). The controller's region list is frozen at enable() time, so
+  // it needs an explicit kick to pick up the new visibility state.
+  // No-op when the controller is disabled (e.g. grid modes).
+  switchScanController?.rediscoverRegions();
 }
 
 /**
@@ -1378,7 +1685,7 @@ if (savedSkin === 4) {
 // Skins that are enabled in the character selector
 // To re-enable hidden characters, add their indices back:
 // 4=Rudolph, 5=Football Chase, 6=Football Dribble
-const ENABLED_SKIN_IDS = [0, 1, 2, 3]; // Astro, Wheelchair, Panda, Pegman
+const ENABLED_SKIN_IDS = [0, 1, 2, 3, 7]; // Astro, Wheelchair, Panda, Pegman, Wheelchair HC
 
 // Build the character menu (only show enabled skins)
 if (pegmanMenu) {
@@ -2063,11 +2370,22 @@ function showResultModal(type: ResultType): void {
   // Determine auto-close duration
   const duration = type === 'success' ? AUTO_CLOSE_SUCCESS : AUTO_CLOSE_FAILURE;
 
-  // Show dialog with auto-close
-  resultDialog.show(duration);
+  // Suppress auto-close while switch access is on — the timer is too fast
+  // to scan + select the dialog buttons.
+  const switchEnabled = switchScanController?.isEnabled() ?? false;
+  resultDialog.show(switchEnabled ? null : duration);
+  queueMicrotask(() => {
+    switchScanController?.pushModalSubScan('result-modal');
+  });
 }
 
 // Result modal event handlers
+
+// Pop the modal sub-scan on every dismissal path (ESC, backdrop, button
+// click, auto-close) — the native `close` event covers all of them.
+resultModal.addEventListener('close', () => {
+  switchScanController?.popModalSubScan();
+});
 
 // Cancel button - just close the modal (stay on current level)
 resultModalCancel.addEventListener('click', () => resultDialog.hide());
@@ -2141,7 +2459,15 @@ function showGraduationModal(): void {
 
   // Show dialog
   graduationDialog.show();
+  queueMicrotask(() => {
+    switchScanController?.pushModalSubScan('graduation-modal');
+  });
 }
+
+// Pop the modal sub-scan on every dismissal path.
+graduationModal.addEventListener('close', () => {
+  switchScanController?.popModalSubScan();
+});
 
 // Graduation modal event handlers
 graduationTryCoding.addEventListener('click', () => {
@@ -2201,7 +2527,15 @@ function showStageIntroModal(stageId: number): void {
 
   // Show dialog
   stageIntroDialog.show();
+  queueMicrotask(() => {
+    switchScanController?.pushModalSubScan('stage-intro-modal');
+  });
 }
+
+// Pop the modal sub-scan on every dismissal path.
+stageIntroModal?.addEventListener('close', () => {
+  switchScanController?.popModalSubScan();
+});
 
 // Stage intro OK button handler
 if (stageIntroOk) {
@@ -2287,56 +2621,107 @@ gridPracticeIntroModal.addEventListener('click', () => {
   gridPracticeIntroDialog.hide();
 });
 
-// ========== SHORTCUTS INFO MODAL ==========
+// ========== UNIFIED SETTINGS MODAL ==========
+// (Was the shortcuts/info modal — now hosts general settings, the
+// switch-access checkbox + sub-panel, the delete-data action, and a
+// collapsible Keyboard shortcuts disclosure. Entry point is the
+// instruction-bar cog button `#settingsBtn`; see todo.md #1.)
 
 const shortcutsModal = document.getElementById('shortcutsModal')!;
-const shortcutsModalClose = document.getElementById('shortcutsModalClose')!;
-const infoBtn = document.getElementById('infoBtn')!;
+const shortcutsModalCloseX = document.getElementById('shortcutsModalCloseX')!;
+const settingsBtn = document.getElementById('settingsBtn')!;
 
-// Initialize shortcuts dialog using Dialog class
+// Initialize the unified settings dialog using Dialog class.
+// We keep the existing `shortcutsModal` element id + the
+// `shortcutsDialog` variable name so the dozens of `showConfirmationModal` /
+// `dismissOpenDialogs` references that already check it keep working.
 const shortcutsDialog = new Dialog('shortcutsModal', {
-  focusSelector: '#shortcutsModalClose',
+  focusSelector: '#shortcutsModalCloseX',
   closeOnEscape: true,
   closeOnBackdropClick: true
 });
 
-// Info button click handler
-infoBtn.addEventListener('click', () => shortcutsDialog.show());
+// Settings cog click handler.
+settingsBtn.addEventListener('click', () => shortcutsDialog.show());
 
-// Close button handler
-shortcutsModalClose.addEventListener('click', () => shortcutsDialog.hide());
+// Close button handler.
+shortcutsModalCloseX.addEventListener('click', () => shortcutsDialog.hide());
 
-// ========== BLOCK MOVEMENT MODE DROPDOWN ==========
+// ========== APPEARANCE / THEME ==========
+// Four-way radio picker (system / light / dark / hc). The resolved
+// effective palette is applied by setting [data-theme=…] on <html>;
+// CSS cascades do the rest. In 'system' mode the OS media queries
+// drive the effective palette; the matchMedia change listener fires
+// only while the user is on 'system' (explicit choices override OS).
 
-const blockMovementSelect = document.querySelector<HTMLSelectElement>('#blockMovementSelect')!;
-blockMovementSelect.value = blockMovementMode;
+const themeRadios = document.querySelectorAll<HTMLInputElement>(
+  'input[name="theme"]',
+);
+const themeSelect = document.getElementById(
+  'themeSelect',
+) as HTMLSelectElement | null;
 
-const highlightSizeRow = document.getElementById('highlightSizeRow')!;
-const highlightSizeSelect = document.querySelector<HTMLSelectElement>('#highlightSizeSelect')!;
-highlightSizeSelect.value = highlightSize;
+function syncThemeControls(setting: ThemeSetting): void {
+  for (const radio of Array.from(themeRadios)) {
+    radio.checked = radio.value === setting;
+  }
+  if (themeSelect) themeSelect.value = setting;
+}
+syncThemeControls(currentThemeSetting);
 
-function updateHighlightSizeRowVisibility(mode: BlockMovementMode) {
-  highlightSizeRow.style.display = mode === 'drag' ? 'none' : '';
+// Track the effective theme that's currently painted so OS-preference
+// changes that don't actually move the needle (e.g. a dark-mode flip
+// while forced-colors is already pinning us to hc) can be ignored. A
+// Blockly `setTheme` triggers a full workspace redraw, which can glitch
+// an in-flight drag or flyout animation.
+let currentEffectiveTheme = resolveEffectiveTheme(currentThemeSetting);
+
+function updateEffectiveTheme(next: EffectiveTheme): void {
+  if (next === currentEffectiveTheme) return;
+  currentEffectiveTheme = next;
+  applyTheme(next);
+  workspace.setTheme(pickBlocklyTheme(next));
+  // The move-forward block icon has a dark HC variant (white silhouette
+  // vanishes against the white HC block body). Re-apply so a theme flip
+  // without a skin change still swaps the icon.
+  refreshForwardIcons(workspace);
 }
 
-updateHighlightSizeRowVisibility(blockMovementMode);
+function setThemeSetting(setting: ThemeSetting): void {
+  currentThemeSetting = setting;
+  persistThemeSetting(setting);
+  syncThemeControls(setting);
+  updateEffectiveTheme(resolveEffectiveTheme(setting));
+}
 
-blockMovementSelect.addEventListener('change', () => {
-  const mode = blockMovementSelect.value as BlockMovementMode;
-  localStorage.setItem('mazeBlockMovementMode', mode);
-  const ctm = mode !== 'drag';
-  const drag = mode !== 'click-to-move';
-  keyboardNavigation.setClickToMoveEnabled(ctm);
-  keyboardNavigation.setMouseDragEnabled(drag);
-  keyboardNavigation.setKeepBlockOnMouse(false);
-  updateHighlightSizeRowVisibility(mode);
+for (const radio of Array.from(themeRadios)) {
+  radio.addEventListener('change', () => {
+    if (radio.checked) setThemeSetting(radio.value as ThemeSetting);
+  });
+}
+themeSelect?.addEventListener('change', () => {
+  setThemeSetting(themeSelect.value as ThemeSetting);
 });
+installThemeListeners(() => currentThemeSetting, updateEffectiveTheme);
 
-highlightSizeSelect.addEventListener('change', () => {
-  const size = highlightSizeSelect.value as HighlightSize;
-  localStorage.setItem('mazeHighlightSize', size);
-  keyboardNavigation.setConnectionSize(size);
-});
+// ========== BLOCK MOVEMENT MODE ==========
+
+const blockMovementRadios = document.querySelectorAll<HTMLInputElement>(
+  'input[name="blockMovement"]',
+);
+for (const radio of blockMovementRadios) {
+  radio.checked = radio.value === blockMovementMode;
+  radio.addEventListener('change', () => {
+    if (!radio.checked) return;
+    const mode = radio.value as BlockMovementMode;
+    localStorage.setItem('mazeBlockMovementMode', mode);
+    const ctm = mode !== 'drag';
+    const drag = mode !== 'click-to-move';
+    keyboardNavigation.setClickToMoveEnabled(ctm);
+    keyboardNavigation.setMouseDragEnabled(drag);
+    keyboardNavigation.setKeepBlockOnMouse(false);
+  });
+}
 
 // ========== CONFIRMATION MODAL ==========
 
@@ -2351,6 +2736,11 @@ const confirmationDialog = new Dialog('confirmationModal', {
   focusSelector: '#confirmationModalConfirm',
   closeOnEscape: true,
   closeOnBackdropClick: false  // Don't close on backdrop click for confirmations
+});
+
+// Pop the modal sub-scan on every dismissal path.
+confirmationModal.addEventListener('close', () => {
+  switchScanController?.popModalSubScan();
 });
 
 /**
@@ -2368,35 +2758,48 @@ function showConfirmationModal(title: string, message: string, onConfirm: () => 
   confirmationModalTitle.textContent = title;
   confirmationModalMessage.textContent = message;
 
-  // Set up one-time event listeners using { once: true }
+  // Scope button + key listeners to this show() so every close path
+  // (Confirm, Cancel, Esc, native close() from switch-scan's
+  // teardownPoppedFrame when the user Backs out of the sub-scan)
+  // tears them down uniformly. `{once:true}` is a trap here: if the
+  // user bails via a non-button path, the one-shot handler never
+  // fires, lingers, and will double-execute `onConfirm` on the next
+  // confirmation that completes normally — potentially re-triggering
+  // a destructive action.
+  const abort = new AbortController();
+  const {signal} = abort;
+  confirmationModal.addEventListener(
+    'close',
+    () => abort.abort(),
+    {once: true},
+  );
+
   const confirmHandler = () => {
     confirmationDialog.hide();
     onConfirm();
   };
-
   const cancelHandler = () => {
     confirmationDialog.hide();
   };
 
-  confirmationModalConfirm.addEventListener('click', confirmHandler, { once: true });
-  confirmationModalCancel.addEventListener('click', cancelHandler, { once: true });
+  confirmationModalConfirm.addEventListener('click', confirmHandler, {signal});
+  confirmationModalCancel.addEventListener('click', cancelHandler, {signal});
 
-  // Keyboard shortcuts
-  const keyHandler = (e: KeyboardEvent) => {
+  confirmationModal.addEventListener('keydown', (e: KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       confirmHandler();
-      confirmationModal.removeEventListener('keydown', keyHandler);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       cancelHandler();
-      confirmationModal.removeEventListener('keydown', keyHandler);
     }
-  };
-  confirmationModal.addEventListener('keydown', keyHandler);
+  }, {signal});
 
   // Show dialog
   confirmationDialog.show();
+  queueMicrotask(() => {
+    switchScanController?.pushModalSubScan('confirmation-modal');
+  });
 }
 
 /**
@@ -2895,6 +3298,531 @@ function initializeGridCodingMode(): void {
 // Initialize Grid coding mode if active
 initializeGridCodingMode();
 
+/**
+ * Build the per-source providers the switch-scan
+ * controller uses to open a sub-scan over header dropdowns.
+ *
+ * Two sources are registered:
+ *  - `character`: tags `#pegmanButton`. Options are the
+ *    {@link ENABLED_SKIN_IDS} list, each with a short display name
+ *    keyed off the existing comment in this file. The skin object
+ *    itself has no `name` field — we keep the labels here rather than
+ *    threading a name into the Skin interface, since these labels are
+ *    UI strings and not part of the maze runtime.
+ *  - `language`: tags `<select id="languageSelect">`. Options are
+ *    read straight off the DOM (`<option>` text + value pairs) so
+ *    adding a new locale to the markup picks up here automatically.
+ *    Commit mutates the select's value and dispatches `change` so the
+ *    existing handler (which persists the locale and reloads the page
+ *    with the new `lang` param) fires unchanged.
+ */
+function buildHeaderDropdownSources(): Record<string, HeaderDropdownSource> {
+  // Indexed by skinId — order matches the SKINS array in maze.ts. The
+  // Skin interface itself carries no `name` field (the maze runtime
+  // doesn't need one), so the UI labels live here. Keeping the table
+  // as a plain array dodges the @typescript-eslint/naming-convention
+  // rule that numeric object-literal keys trip, and an unknown skinId
+  // falls back to the generic "Skin N" label below.
+  const SKIN_NAMES: string[] = [
+    'Astro',
+    'Wheelchair',
+    'Panda',
+    'Pegman',
+    'Rudolph',
+    'Footballer (chase)',
+    'Footballer (dribble)',
+    'Wheelchair HC',
+  ];
+  return {
+    character: {
+      getOptions: () =>
+        ENABLED_SKIN_IDS.map<
+          [string, string]
+        >((id) => [SKIN_NAMES[id] ?? `Skin ${id}`, String(id)]),
+      commit: (value) => {
+        const id = parseInt(value, 10);
+        if (Number.isFinite(id)) changePegman(id);
+      },
+    },
+    language: {
+      getOptions: () => {
+        const select = document.getElementById(
+          'languageSelect',
+        ) as HTMLSelectElement | null;
+        if (!select) return [];
+        const opts: Array<[string, string]> = [];
+        for (const opt of Array.from(select.options)) {
+          // Use the visible textContent so localized language names
+          // (e.g. "Français") read correctly via TTS and visually
+          // match what mouse users see in the native dropdown.
+          const label = opt.textContent?.trim() || opt.value;
+          opts.push([label, opt.value]);
+        }
+        return opts;
+      },
+      commit: (value) => {
+        const select = document.getElementById(
+          'languageSelect',
+        ) as HTMLSelectElement | null;
+        if (!select) return;
+        // Mirror the mouse-user flow: set value, then fire the native
+        // `change` event so the existing handler at line ~1660 runs
+        // (persists locale to localStorage + navigates to a new URL
+        // with the updated `lang` param — Blockly needs the full
+        // reload to re-register blocks with the new locale).
+        select.value = value;
+        select.dispatchEvent(new Event('change'));
+      },
+    },
+    // Stage picker in the instruction bar. Same shape as `language`:
+    // a real <select> whose options carry the user-visible label and
+    // the option `value` (a stage id). Switch users can reach the
+    // instruction-bar sub-scan and would otherwise hit the bare
+    // <select>, which opens a native popover the scanner can't drive.
+    // The mouse-path change handler at line ~1303 reads `select.value`
+    // and runs the level transition, so dispatching a synthetic
+    // `change` after assigning the value reuses that flow verbatim.
+    stage: {
+      getOptions: () => {
+        const select = document.getElementById(
+          'stageDropdown',
+        ) as HTMLSelectElement | null;
+        if (!select) return [];
+        const opts: Array<[string, string]> = [];
+        for (const opt of Array.from(select.options)) {
+          const label = opt.textContent?.trim() || opt.value;
+          opts.push([label, opt.value]);
+        }
+        return opts;
+      },
+      commit: (value) => {
+        const select = document.getElementById(
+          'stageDropdown',
+        ) as HTMLSelectElement | null;
+        if (!select) return;
+        select.value = value;
+        select.dispatchEvent(new Event('change'));
+      },
+    },
+    // Theme picker surfaced in grid mode where the settings cog is
+    // hidden. Mouse / mirrored commit flow: set the <select>'s value
+    // and fire a native change so the handler at the theme wiring
+    // above runs (persists mazeTheme, re-paints effective theme).
+    theme: {
+      getOptions: () => {
+        const select = document.getElementById(
+          'themeSelect',
+        ) as HTMLSelectElement | null;
+        if (!select) return [];
+        const opts: Array<[string, string]> = [];
+        for (const opt of Array.from(select.options)) {
+          const label = opt.textContent?.trim() || opt.value;
+          opts.push([label, opt.value]);
+        }
+        return opts;
+      },
+      commit: (value) => {
+        const select = document.getElementById(
+          'themeSelect',
+        ) as HTMLSelectElement | null;
+        if (!select) return;
+        select.value = value;
+        select.dispatchEvent(new Event('change'));
+      },
+    },
+  };
+}
+
+// ========== SWITCH-SCAN CONTROLLER + INLINE SETTINGS WIRING ==========
+// After the todo.md #1 refactor the controller is constructed
+// unconditionally (so the unified-settings checkbox can flip it on
+// at runtime), except in grid-mode / grid-coding-mode where switch
+// scan is mutually exclusive and the controller would just consume
+// keys the grid integration needs.
+//
+// The "Switch access" checkbox is the live source of truth: checking
+// it calls `enable()` + un-hides the inline sub-panel; unchecking
+// calls `disable()` + hides the panel. The checkbox state is
+// persisted to localStorage so the next page load remembers it.
+//
+// `?inputMode=switch-scan` URL param is still honored on first load
+// (seeds the checkbox checked, takes precedence over LS — see
+// `switchScanInitialEnabled`).
+let switchScanController: SwitchScanController | null = null;
+let switchScanSettings: SwitchScanSettings | null = null;
+// TTS helper — owned by the page for the life of the session. Cheap
+// to construct (feature-detects internally); cached here so audio-
+// toggle changes mid-session don't need re-instantiation.
+let switchScanTts: SwitchScanTts | null = null;
+
+const switchAccessCheckbox = document.getElementById(
+  'switchAccessCheckbox',
+) as HTMLInputElement | null;
+const switchAccessSection = document.getElementById(
+  'switchAccessSection',
+);
+
+// In grid / grid-coding mode the switch-scan stack is mutually
+// exclusive (it would intercept the same keys the grid integration
+// uses). Hide the section entirely so the checkbox can't even be
+// toggled. CSS already enforces display:none via body.grid-mode but
+// belt-and-braces here keeps the JS branch obvious.
+if ((isGridMode || isGridCodingMode) && switchAccessSection) {
+  switchAccessSection.classList.add('hidden');
+}
+
+if (!isGridMode && !isGridCodingMode) {
+  switchScanTts = new SwitchScanTts();
+  switchScanTts.setEnabled(switchScanInitialAudio);
+
+  switchScanController = new SwitchScanController(workspace, mazeGame, {
+    switchAdvance: switchAdvanceKey,
+    switchSelect: switchSelectKey,
+    switchBack: switchBackKey,
+    scanMode: switchScanInitialMode,
+    scanSpeedMs: switchScanInitialScanSpeedMs,
+    firstTickBonusFactor: switchScanInitialBonusPercent / 100 + 1,
+    headerDropdowns: buildHeaderDropdownSources(),
+    mover: keyboardNavigation.getMover(),
+  });
+  switchScanController.setTts(switchScanTts);
+
+  // Hoisted so the settings `onChange` handler below can push live
+  // config updates to the touch adapter when the user flips the
+  // swipe-direction dropdown while already in touch mode. The actual
+  // instance is created later inside activateTouchMode.
+  let touchAdapter: SwitchScanTouchAdapter | null = null;
+
+  // Latest live settings — written by onChange, read by the
+  // activation / re-enable paths. Replaces reading
+  // `switchScanInitial*` constants (which are frozen at module
+  // load) so a mid-session Input-method flip from keyboard to
+  // touch is honoured by the next enable.
+  let currentInputMode = switchScanInitialInputMode;
+  let currentTouchSwipeAdvance = switchScanInitialTouchSwipeAdvance;
+
+  switchScanSettings = new SwitchScanSettings({
+    initialAdvanceKey: switchAdvanceKey,
+    initialSelectKey: switchSelectKey,
+    initialBackKey: switchBackKey,
+    initialMode: switchScanInitialMode,
+    initialAudio: switchScanInitialAudio,
+    initialScanSpeedMs: switchScanInitialScanSpeedMs,
+    initialScanBonusPercent: switchScanInitialBonusPercent,
+    initialInputMode: switchScanInitialInputMode,
+    initialTouchSwipeAdvance: switchScanInitialTouchSwipeAdvance,
+    urlOverrideActive: switchScanUrlOverrideActive,
+    onChange: (cfg) => {
+      // Persist every accepted change (live-apply semantics: there
+      // is no Save / Cancel paradigm in the inline panel — every
+      // control change commits immediately).
+      try {
+        window.localStorage.setItem(
+          SWITCH_SCAN_LS_KEYS.advance,
+          cfg.switchAdvance,
+        );
+        window.localStorage.setItem(
+          SWITCH_SCAN_LS_KEYS.select,
+          cfg.switchSelect,
+        );
+        // Back key is stored as the literal value, including '' when
+        // disabled — load path treats '' identically to "not set" via
+        // the resolver default, but persisting it explicitly is correct.
+        window.localStorage.setItem(
+          SWITCH_SCAN_LS_KEYS.back,
+          cfg.switchBack,
+        );
+        window.localStorage.setItem(SWITCH_SCAN_LS_KEYS.mode, cfg.mode);
+        window.localStorage.setItem(
+          SWITCH_SCAN_LS_KEYS.audio,
+          cfg.audio ? 'on' : 'off',
+        );
+        window.localStorage.setItem(
+          SWITCH_SCAN_LS_KEYS.scanSpeedMs,
+          String(cfg.scanSpeedMs),
+        );
+        window.localStorage.setItem(
+          SWITCH_SCAN_LS_KEYS.scanBonusPercent,
+          String(cfg.scanBonusPercent),
+        );
+        window.localStorage.setItem(
+          SWITCH_SCAN_LS_KEYS.inputMode,
+          cfg.inputMode,
+        );
+        window.localStorage.setItem(
+          SWITCH_SCAN_LS_KEYS.touchSwipeAdvance,
+          cfg.touchSwipeAdvance,
+        );
+      } catch (e) {
+        console.warn(
+          '[switch-scan settings] localStorage write failed:',
+          e,
+        );
+      }
+
+      // Live re-bind. `setKeyBindings` / `setMode` are safe to call
+      // on a disabled controller — they just update internal state
+      // so the next `enable()` picks them up.
+      switchScanController?.setKeyBindings(
+        cfg.switchAdvance,
+        cfg.switchSelect,
+        cfg.switchBack,
+      );
+      switchScanController?.setMode(cfg.mode, cfg.scanSpeedMs);
+      // First-tick bonus takes effect on the NEXT transition — the
+      // setter never reaches into any currently-pending first-tick
+      // setTimeout (adjusting a scheduled delay mid-wait would feel
+      // glitchy to the user who's actively watching the scanner).
+      switchScanController?.setFirstTickBonusFactor(
+        cfg.scanBonusPercent / 100 + 1,
+      );
+
+      const wasEnabled = switchScanTts?.isEnabled() ?? false;
+      switchScanTts?.setEnabled(cfg.audio);
+      if (cfg.audio && !wasEnabled) {
+        switchScanController?.speakCurrentItemLabel();
+      }
+
+      // Cache latest live settings for the activation / enable paths
+      // to consult instead of the frozen module-load values.
+      currentInputMode = cfg.inputMode;
+      currentTouchSwipeAdvance = cfg.touchSwipeAdvance;
+
+      // If we're already in touch mode, push the new swipe direction
+      // to the adapter so the user doesn't have to refresh. (Input
+      // mode changes still require a refresh — see refresh prompt.)
+      touchAdapter?.setSwipeAdvance(cfg.touchSwipeAdvance);
+    },
+  });
+
+  // Controller checks `isCapturing()` in its keydown handler so a key
+  // pressed during capture doesn't double-fire as a switch action.
+  switchScanController.setSettings(switchScanSettings);
+
+  // Hook the "Switch access" checkbox to the controller. This is now
+  // the live source of truth for whether switch scan is on.
+  //
+  // Touch mode: when inputMode === 'touch', enabling switch access
+  // at boot routes through an entry countdown overlay. Cancel →
+  // disable switch and open settings. Timeout → activate touch mode
+  // (controller.enable() + touch adapter + corner indicator). Exit
+  // is "refresh the page" — there's no in-mode gesture to leave.
+  // A mid-session enable with touch pre-selected shows a refresh
+  // prompt dialog instead of binding touch directly.
+  if (switchAccessCheckbox) {
+    // `touchAdapter` is hoisted above (so onChange can update it live);
+    // we just read / assign to the outer reference here.
+    let touchIndicator: TouchIndicatorHandle | null = null;
+    // In-flight touch-mode entry countdown. Prevents double-trigger if
+    // the user manages to re-check the box while the overlay is up.
+    let touchEntryInFlight = false;
+
+    // Freeze Blockly's gesture handling during touch mode so swipes
+    // on blocks / dropdowns / field menus can't both advance the scan
+    // AND trigger Blockly's own close-menu / drag behaviour. Done via
+    // a body class so the CSS rule picks up Blockly's widget divs
+    // (`.blocklyWidgetDiv`, `.blocklyDropDownDiv`) that live at
+    // document.body level rather than inside #blocklyDiv. Document-
+    // level touch listeners in the adapter still fire regardless;
+    // pointer-events only affects hit testing, not listener dispatch.
+    const freezeBlocklyPointerEvents = () => {
+      document.body.classList.add('touch-switch-active');
+    };
+
+    const thawBlocklyPointerEvents = () => {
+      document.body.classList.remove('touch-switch-active');
+    };
+
+    const teardownTouchMode = () => {
+      touchAdapter?.unbind();
+      touchAdapter = null;
+      touchIndicator?.hide();
+      touchIndicator = null;
+      thawBlocklyPointerEvents();
+    };
+
+    const activateTouchMode = () => {
+      if (touchAdapter || !switchScanController) return;
+      // Touch mode is 2-switch only — step mode semantics regardless
+      // of the user's keyboard-mode preference. We don't restore the
+      // mode on exit since exit also disables switch access entirely;
+      // the next enable re-reads mode from localStorage.
+      switchScanController.setMode('step');
+      switchScanController.enable();
+      switchScanSettings?.setPanelVisible(true);
+      freezeBlocklyPointerEvents();
+      touchAdapter = new SwitchScanTouchAdapter({
+        controller: switchScanController,
+        swipeAdvance: currentTouchSwipeAdvance,
+        debug: getStringParamFromUrl('touchDebug', '') === '1',
+      });
+      touchAdapter.bind();
+      touchIndicator = showTouchModeIndicator();
+    };
+
+    const beginTouchModeEntry = () => {
+      if (touchEntryInFlight) return;
+      touchEntryInFlight = true;
+      // Panel stays hidden during the overlay; whichever outcome
+      // resolves it will drive panel visibility.
+      switchScanSettings?.setPanelVisible(false);
+      showTouchModeEntryOverlay().then((outcome) => {
+        touchEntryInFlight = false;
+        // Boot flow is only "done" once the overlay resolves —
+        // keeping isBootPass true until here means any checkbox
+        // toggle that happens DURING the countdown routes through
+        // the boot branch (guarded internally by touchEntryInFlight)
+        // rather than firing the mid-session refresh prompt on top
+        // of the countdown.
+        isBootPass = false;
+        if (outcome === 'cancelled') {
+          // Reflect cancel in UI + persistence, then surface settings
+          // so the user can reconfigure without hunting for the modal.
+          // Dispatch change (not direct applyEnabled call) so the mode-
+          // selector chips re-sync to Pointer via the shared listener.
+          switchAccessCheckbox.checked = false;
+          switchAccessCheckbox.dispatchEvent(new Event('change'));
+          shortcutsDialog.show();
+          return;
+        }
+        // If the user unticked the checkbox while the countdown was
+        // running (e.g. via another UI path or keyboard), honour that
+        // — don't flip them into touch mode they just disabled.
+        if (!switchAccessCheckbox.checked) return;
+        activateTouchMode();
+      });
+    };
+
+    // Boot latch — the first applyEnabled call runs as "boot" (fires
+    // the countdown overlay for touch mode). After boot resolves,
+    // further toggles are user-driven and route through the refresh
+    // prompt. For touch mode, this flips inside the countdown's .then
+    // callback above; for keyboard mode, right after applyEnabled.
+    let isBootPass = true;
+
+    const applyEnabled = (enabled: boolean) => {
+      // Persist first so a mid-flow bail (e.g. inside the overlay)
+      // leaves localStorage consistent with the checkbox state.
+      try {
+        window.localStorage.setItem(
+          SWITCH_SCAN_LS_KEYS.enabled,
+          enabled ? 'on' : 'off',
+        );
+      } catch (e) {
+        // Ignore storage errors — checkbox still works for the session.
+      }
+      if (!enabled) {
+        teardownTouchMode();
+        switchScanController?.disable();
+        switchScanSettings?.setPanelVisible(false);
+        return;
+      }
+      if (currentInputMode === 'touch') {
+        if (isBootPass) {
+          beginTouchModeEntry();
+        } else {
+          // Mid-session enable with touch pre-selected — defer to
+          // refresh. The panel stays visible so the user can see the
+          // input-method dropdown and understand what's happening.
+          switchScanSettings?.setPanelVisible(true);
+          void showTouchModeRefreshPrompt();
+        }
+      } else {
+        switchScanController?.enable();
+        switchScanSettings?.setPanelVisible(true);
+      }
+    };
+
+    // Seed initial state. For the touch-mode boot path, isBootPass
+    // is flipped false inside the countdown's .then callback; for
+    // every other path (switch disabled, keyboard mode), flip it
+    // here immediately since boot settled synchronously.
+    switchAccessCheckbox.checked = switchScanInitialEnabled;
+    applyEnabled(switchScanInitialEnabled);
+    if (!(switchScanInitialEnabled && currentInputMode === 'touch')) {
+      isBootPass = false;
+    }
+
+    switchAccessCheckbox.addEventListener('change', () => {
+      applyEnabled(switchAccessCheckbox.checked);
+    });
+
+    // Pointer / Switches are the two committable modes; Grid 3 is a
+    // separate reveal affordance for its info card and does not touch
+    // switch-scan state.
+    const modePointerBtn = document.getElementById(
+      'modePointer',
+    ) as HTMLButtonElement | null;
+    const modeSwitchesBtn = document.getElementById(
+      'modeSwitches',
+    ) as HTMLButtonElement | null;
+    const pointerPanel = document.getElementById('pointerPanel');
+    const switchesPanel = document.getElementById('switchAccessPanel');
+
+    type AccessMode = 'pointer' | 'switches';
+
+    const syncModeUI = (mode: AccessMode) => {
+      const chips: Array<[HTMLButtonElement | null, AccessMode]> = [
+        [modePointerBtn, 'pointer'],
+        [modeSwitchesBtn, 'switches'],
+      ];
+      for (const [btn, m] of chips) {
+        if (btn) btn.setAttribute('aria-pressed', m === mode ? 'true' : 'false');
+      }
+      pointerPanel?.classList.toggle('hidden', mode !== 'pointer');
+      if (switchesPanel) {
+        switchesPanel.classList.toggle('hidden', mode !== 'switches');
+      }
+    };
+
+    if (modePointerBtn && modeSwitchesBtn) {
+      modePointerBtn.addEventListener('click', () => {
+        syncModeUI('pointer');
+        if (switchAccessCheckbox.checked) {
+          switchAccessCheckbox.checked = false;
+          switchAccessCheckbox.dispatchEvent(new Event('change'));
+        }
+      });
+      modeSwitchesBtn.addEventListener('click', () => {
+        syncModeUI('switches');
+        if (!switchAccessCheckbox.checked) {
+          switchAccessCheckbox.checked = true;
+          switchAccessCheckbox.dispatchEvent(new Event('change'));
+        }
+      });
+
+      // Re-sync chips when the checkbox flips from a non-chip path
+      // (notably the touch-mode cancel dispatch).
+      switchAccessCheckbox.addEventListener('change', () => {
+        syncModeUI(switchAccessCheckbox.checked ? 'switches' : 'pointer');
+      });
+
+      syncModeUI(switchAccessCheckbox.checked ? 'switches' : 'pointer');
+    }
+  }
+
+  // Push / pop the modal sub-scan frame around the unified settings
+  // modal's lifecycle so a switch user can reach the modal's controls.
+  // Only meaningful while the controller is enabled (push checks
+  // `this.enabled` and no-ops otherwise), so non-switch users see no
+  // change.
+  shortcutsModal.addEventListener('close', () => {
+    switchScanController?.popModalSubScan();
+  });
+  // Dialog.show() is what opens the modal; the modal element fires a
+  // native `close` event on close, but there's no symmetric `open`
+  // event. Wrap the settings button click handler to push the frame
+  // after the dialog has rendered.
+  settingsBtn.addEventListener('click', () => {
+    // The earlier listener (registered at "SHORTCUTS INFO MODAL"
+    // setup) already shows the dialog; we just push the sub-scan
+    // frame here after a microtask so the items are visible.
+    queueMicrotask(() => {
+      switchScanController?.pushModalSubScan('settings-modal');
+    });
+  });
+}
+
 // Trigger hints on workspace changes (with debouncing via the timeout in levelHelp)
 workspace.addChangeListener((event) => {
   if (event.type === Blockly.Events.BLOCK_CREATE ||
@@ -2923,9 +3851,20 @@ updateInstructionBar();
 setTimeout(levelHelp, 3000);
 
 // Show Stage 1 intro on initial page load if no level specified in URL
-// This introduces users to the first stage concept when starting fresh
+// This introduces users to the first stage concept when starting fresh.
+// Suppressed when entering touch-switch mode — the countdown overlay
+// owns the viewport during that window, and stacking stage intro on
+// top would hide the countdown and confuse the user.
 const hasLevelInUrl = window.location.search.includes('level=');
-if (!hasLevelInUrl && currentExecutionMode === 'coding' && !isGridMode && !isGridCodingMode) {
+const enteringTouchMode =
+  switchScanInitialEnabled && switchScanInitialInputMode === 'touch';
+if (
+  !hasLevelInUrl &&
+  currentExecutionMode === 'coding' &&
+  !isGridMode &&
+  !isGridCodingMode &&
+  !enteringTouchMode
+) {
   // Show after a short delay to let UI fully initialize
   setTimeout(() => {
     showStageIntroModal(1);

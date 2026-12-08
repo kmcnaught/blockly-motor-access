@@ -399,6 +399,17 @@ export class KeyboardNavigation {
   }
 
   /**
+   * Returns the Mover driving keyboard-move. Exposed for external
+   * movement drivers (e.g. the maze game's switch-scan controller) that
+   * need to start a move via the same path keyboard shortcuts use.
+   *
+   * @returns The Mover instance used by this plugin.
+   */
+  getMover() {
+    return this.navigationController.getMover();
+  }
+
+  /**
    * Registers a default toolbox implementation that doesn't handle
    * keydown events, since we now handle them in this plugin. If you
    * use the default toolbox, call this function before calling
@@ -654,6 +665,16 @@ export class KeyboardNavigation {
     display: block !important;
     visibility: visible !important;
     opacity: 1 !important;
+  }
+
+  /* Brief glow where a block lands after a move, so the destination is obvious. */
+  @keyframes blocklyMoveLandingPulse {
+    0%   { filter: drop-shadow(0 0 0 rgba(255, 235, 59, 0)); }
+    25%  { filter: drop-shadow(0 0 10px rgba(255, 235, 59, 0.95)); }
+    100% { filter: drop-shadow(0 0 0 rgba(255, 235, 59, 0)); }
+  }
+  .blocklyMoveLandingPulse {
+    animation: blocklyMoveLandingPulse 500ms ease-out;
   }
 `);
 

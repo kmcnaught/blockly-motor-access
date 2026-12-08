@@ -28,12 +28,17 @@ export class AutoCloseDialog extends Dialog {
   }
 
   /**
-   * Opens the dialog and starts auto-close timer
-   * @param {number} [duration] - Optional duration override in milliseconds
+   * Opens the dialog and starts auto-close timer.
+   * @param {number|null} [duration] - Duration override in milliseconds. Pass `null` to disable auto-close.
    */
   show(duration) {
     // Call parent show
     super.show();
+
+    // Explicit null disables auto-close entirely (progress bar + timer).
+    if (duration === null) {
+      return;
+    }
 
     // Use provided duration or default
     const actualDuration = duration ?? this.defaultDuration;
@@ -64,21 +69,34 @@ export class AutoCloseDialog extends Dialog {
    * Closes the dialog and clears the auto-close timer
    */
   hide() {
-    // Clear timer if running
+    this._clearAutoCloseState();
+    // Call parent hide
+    super.hide();
+  }
+
+  /**
+   * Extend the base fallback cleanup to also tear down the auto-close
+   * timer and progress bar when the dialog closes via a non-hide()
+   * path. The base implementation handles abort/focus/onClose.
+   */
+  _handleCloseFallback() {
+    this._clearAutoCloseState();
+    super._handleCloseFallback();
+  }
+
+  /**
+   * Clear timer + progress animation. Idempotent; cheap to call twice.
+   */
+  _clearAutoCloseState() {
     if (this.autoCloseTimer) {
       clearTimeout(this.autoCloseTimer);
       this.autoCloseTimer = null;
     }
-
-    // Clear progress bar animation
     if (this.progressBarSelector) {
       const progressBar = this.dialogElement.querySelector(this.progressBarSelector);
       if (progressBar) {
         (progressBar.parentElement ?? progressBar).classList.remove('countdown');
       }
     }
-
-    // Call parent hide
-    super.hide();
   }
 }

@@ -4,6 +4,102 @@ html {
   overscroll-behavior: none;
 }
 
+/* ============================================
+   Theme palettes — see test/maze-game/theme.ts.
+
+   Baseline (light) values live on `:root`; `[data-theme="dark"]` and
+   `[data-theme="hc"]` override the handful of chrome surfaces listed
+   here. Semantic colours (header brand, button accents, state badges)
+   are intentionally NOT variabilised — they carry meaning and should
+   look the same across themes.
+
+   Variable glossary:
+     --chrome-bg / --chrome-fg  Page background and default text.
+     --surface   / --on-surface Floating panels (dialogs, menus, chips).
+     --surface-alt / --on-surface-alt
+                                Inverted panels used for the switch-scan
+                                dropdown menu (where white Blockly field
+                                icons need a dark backdrop). Also drives
+                                the sentinel-chip inversion in HC mode.
+     --border                   Chip outlines, canvas border, dividers.
+     --focus-ring               Switch-scan amber highlight / pin ring.
+   ============================================ */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root {
+  --chrome-bg: #f5f5f5;
+  --chrome-fg: #1a1a1a;
+  --surface: #ffffff;
+  --on-surface: #1a1a1a;
+  --surface-alt: #1a1a1a;
+  --on-surface-alt: #ffffff;
+  --border: #ccc;
+  --focus-ring: #ff8f00;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --chrome-bg: #121212;
+  --chrome-fg: #e8e8e8;
+  --surface: #1e1e1e;
+  --on-surface: #e8e8e8;
+  --surface-alt: #2e2e2e;
+  --on-surface-alt: #ffffff;
+  --border: #444;
+  /* --focus-ring stays amber — same semantic (focus marker) in both modes */
+}
+
+:root[data-theme="hc"] {
+  color-scheme: dark;
+  --chrome-bg: #000000;
+  --chrome-fg: #ffffff;
+  --surface: #000000;
+  --on-surface: #ffffff;
+  --surface-alt: #000000;
+  --on-surface-alt: #ffffff;
+  /* --border matches text in HC so structural outlines (chip rings,
+   * canvas edge, dividers) stay neutral. Yellow is reserved for
+   * --focus-ring, which should only mark interactive focus. */
+  --border: #ffffff;
+  --focus-ring: #ffff00;
+}
+
+/* HC focus marker on interactive controls. Scoped to form controls
+ * (not `*`) so Blockly's own SVG focus/selection paths are left to
+ * the renderer and the keyboard-nav plugin. */
+:root[data-theme="hc"] button:focus-visible,
+:root[data-theme="hc"] input:focus-visible,
+:root[data-theme="hc"] select:focus-visible,
+:root[data-theme="hc"] a:focus-visible,
+:root[data-theme="hc"] [role="button"]:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* When the OS is in forced-colors mode (Windows High Contrast) OR the
+ * user has requested increased contrast, replace the HC hex palette
+ * with system colour keywords so the user's own OS palette wins.
+ * Browsers already auto-force custom bg/color/border on form controls
+ * in forced-colors mode; this block only has to re-point OUR vars so
+ * our custom-styled chrome (overlays, chip, dialog) also honours the
+ * user's choice. The explicit [data-theme="hc"] scope means an
+ * explicit light/dark setting still overrides OS state.
+ */
+@media (forced-colors: active), (prefers-contrast: more) {
+  :root[data-theme="hc"] {
+    --chrome-bg: Canvas;
+    --chrome-fg: CanvasText;
+    --surface: Canvas;
+    --on-surface: CanvasText;
+    --surface-alt: Canvas;
+    --on-surface-alt: CanvasText;
+    --border: CanvasText;
+    --focus-ring: Highlight;
+  }
+}
+
 #build-sha {
   position: fixed;
   top: 4px;
@@ -20,7 +116,8 @@ body {
   font-family: 'Roboto', Arial, sans-serif;
   margin: 0;
   padding: 0;
-  background: #f5f5f5;
+  background: var(--chrome-bg);
+  color: var(--chrome-fg);
   overflow: hidden;
   overscroll-behavior: none;
   height: 100dvh; /* clipping container for the scaled wrapper; dvh so iOS address bar doesn't push content below the fold */
@@ -55,6 +152,19 @@ header {
   gap: 12px;
 }
 
+:root[data-theme="dark"] header {
+  background: #1e1e1e;
+  color: var(--on-surface);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme="hc"] header {
+  background: var(--chrome-bg);
+  color: var(--chrome-fg);
+  border-bottom: 2px solid var(--border);
+  box-shadow: none;
+}
+
 h1 {
   margin: 0;
   font-size: 24px;
@@ -72,8 +182,8 @@ h1 {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: white;
-  border-right: 1px solid #ddd;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
   position: relative;
 }
 
@@ -117,6 +227,21 @@ h1 {
 .clear-workspace-btn:active {
   background: #424242;
   transform: translateY(1px);
+}
+
+:root[data-theme="dark"] .clear-workspace-btn,
+:root[data-theme="hc"] .clear-workspace-btn {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+}
+
+:root[data-theme="dark"] .clear-workspace-btn:hover,
+:root[data-theme="hc"] .clear-workspace-btn:hover,
+:root[data-theme="dark"] .clear-workspace-btn:active,
+:root[data-theme="hc"] .clear-workspace-btn:active {
+  background: var(--surface);
+  border-color: var(--focus-ring);
 }
 
 /* Hide buttons when blockly is hidden (immediate mode) */
@@ -250,6 +375,14 @@ h1 {
   color: #c62828;
 }
 
+/* Dark/HC override — bg/text follow the theme; border keeps the
+ * state-colour (green/orange/red) so the semantic signal survives. */
+:root[data-theme="dark"] #capacityBubble,
+:root[data-theme="hc"] #capacityBubble {
+  background: var(--surface);
+  color: var(--on-surface);
+}
+
 #capacityBubble.hidden {
   display: none;
 }
@@ -259,7 +392,7 @@ h1 {
   display: none;
   position: fixed;
   z-index: 1000;
-  background: white;
+  background: var(--surface);
   border: 2px solid #1976d2;
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
@@ -267,7 +400,7 @@ h1 {
   max-width: 300px;
   font-size: 14px;
   line-height: 1.5;
-  color: #333;
+  color: var(--on-surface);
 }
 
 #hintDialog::before {
@@ -295,12 +428,14 @@ h1 {
   border: none;
   font-size: 18px;
   cursor: pointer;
-  color: #999;
+  color: var(--on-surface);
   padding: 0 4px;
 }
 
 #hintDialog .close-btn:hover {
-  color: #333;
+  filter: brightness(0.8);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 button {
@@ -327,14 +462,14 @@ button:active {
 }
 
 /* Consistent focus indicator: gap + colored outer ring.
-   Uses --element-color if set (auto-matches button color), else --focus-accent, else white.
+   Uses --focus-accent if set, else --element-color (auto-matches button color), else --focus-ring (amber).
    Set --element-color on colored elements, or --focus-accent to override just the focus ring. */
 :focus {
   outline: none;
 }
 
 :focus-visible {
-  outline: 3px solid var(--focus-accent, var(--element-color, white));
+  outline: 3px solid var(--focus-accent, var(--element-color, var(--focus-ring)));
   outline-offset: 2px;
 }
 
@@ -376,13 +511,50 @@ button:active {
   background: #e68900;
 }
 
+/* Dark/HC: Run / Reset / Ghost get themed surfaces. We retain their
+ * distinct accents (left border in the brand hue) so a user can still
+ * tell them apart at a glance. */
+:root[data-theme="dark"] #runButton,
+:root[data-theme="hc"] #runButton,
+:root[data-theme="dark"] #ghostRunButton,
+:root[data-theme="hc"] #ghostRunButton,
+:root[data-theme="dark"] #resetButton,
+:root[data-theme="hc"] #resetButton {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+}
+:root[data-theme="dark"] #runButton,
+:root[data-theme="hc"] #runButton {
+  border-left-color: #4caf50;
+}
+:root[data-theme="dark"] #ghostRunButton,
+:root[data-theme="hc"] #ghostRunButton {
+  border-left-color: #7c4dff;
+}
+:root[data-theme="dark"] #resetButton,
+:root[data-theme="hc"] #resetButton {
+  border-left-color: #ff9800;
+}
+:root[data-theme="dark"] #runButton:hover,
+:root[data-theme="hc"] #runButton:hover,
+:root[data-theme="dark"] #ghostRunButton:hover,
+:root[data-theme="hc"] #ghostRunButton:hover,
+:root[data-theme="dark"] #resetButton:hover,
+:root[data-theme="hc"] #resetButton:hover {
+  background: var(--surface);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
 .game-container {
   flex: 0 0 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
   padding: 24px 16px;
-  background: white;
+  background: var(--surface);
   flex-shrink: 0;
   position: relative;
   overflow: hidden;
@@ -422,6 +594,35 @@ button:active {
   transition: opacity 0.3s ease;
 }
 
+:root[data-theme="dark"] .level-selector,
+:root[data-theme="hc"] .level-selector {
+  background: var(--chrome-bg);
+}
+
+:root[data-theme="dark"] .level-selector button,
+:root[data-theme="hc"] .level-selector button {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+}
+
+:root[data-theme="dark"] .level-selector button:hover:not(:disabled),
+:root[data-theme="hc"] .level-selector button:hover:not(:disabled) {
+  border-color: var(--focus-ring);
+}
+
+:root[data-theme="dark"] .level-selector button:disabled,
+:root[data-theme="hc"] .level-selector button:disabled {
+  background: var(--chrome-bg);
+  color: var(--on-surface);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .level-selector span,
+:root[data-theme="hc"] .level-selector span {
+  color: var(--on-surface);
+}
+
 /* Compact mode: hide label and overlay buttons on canvas */
 .game-container.compact .level-selector {
   position: absolute;
@@ -440,6 +641,13 @@ button:active {
   position: absolute;
   background: rgba(76, 175, 80, 0.9);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+:root[data-theme="dark"] .game-container.compact .level-selector button,
+:root[data-theme="hc"] .game-container.compact .level-selector button {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
 }
 
 .game-container.compact .level-selector #prevLevel {
@@ -472,7 +680,12 @@ button:active {
 #mazeCanvas {
   display: block;
   margin: 0;
-  box-shadow: 0 0 0 1px #ccc;
+  /* Outline rather than box-shadow so the border isn't clipped by the
+   * canvas-wrapper's `overflow: hidden` on top/bottom edges. Negative
+   * offset keeps the stroke inside the canvas rect so it doesn't need
+   * extra layout room. */
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
 }
 
 /* Centered mode toggle in header */
@@ -502,6 +715,18 @@ button:active {
   gap: 8px;
 }
 
+/* Grid-mode-only header controls. The theme dropdown lives here
+ * because the unified settings modal (which hosts the Appearance
+ * picker in normal mode) is hidden in grid mode along with the cog
+ * button — users driving via a Grid 3 gridset need a direct handle. */
+.grid-mode-only {
+  display: none;
+}
+body.grid-mode .grid-mode-only,
+body.grid-coding-mode .grid-mode-only {
+  display: flex;
+}
+
 .selector-group select {
   padding: 8px 14px;
   font-size: 14px;
@@ -528,10 +753,29 @@ button:active {
 }
 
 .selector-group select option {
-  background: white;
+  /* Let the browser pick based on the color-scheme meta so native
+   * dropdowns render dark/light appropriately. */
   color: #1976d2;
   padding: 8px;
   font-weight: 500;
+}
+
+:root[data-theme="dark"] .selector-group select,
+:root[data-theme="hc"] .selector-group select {
+  background: var(--surface);
+  color: var(--on-surface);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .selector-group select:hover,
+:root[data-theme="hc"] .selector-group select:hover {
+  background: var(--surface);
+  border-color: var(--focus-ring);
+}
+
+:root[data-theme="dark"] .selector-group select option,
+:root[data-theme="hc"] .selector-group select option {
+  color: var(--on-surface);
 }
 
 .selector-group select option:checked {
@@ -562,6 +806,33 @@ button:active {
   border-color: rgba(255, 255, 255, 0.8);
   transform: translateY(-1px);
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
+}
+
+:root[data-theme="dark"] .mode-toggle,
+:root[data-theme="hc"] .mode-toggle {
+  background: var(--surface);
+  color: var(--on-surface);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .mode-toggle:hover,
+:root[data-theme="hc"] .mode-toggle:hover {
+  background: var(--surface);
+  border-color: var(--focus-ring);
+}
+
+:root[data-theme="dark"] #pegmanButton,
+:root[data-theme="hc"] #pegmanButton {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] #pegmanButton:hover,
+:root[data-theme="hc"] #pegmanButton:hover,
+:root[data-theme="dark"] #pegmanButton.buttonHover,
+:root[data-theme="hc"] #pegmanButton.buttonHover {
+  background: var(--surface);
+  border-color: var(--focus-ring);
 }
 
 .mode-toggle .mode-icon {
@@ -636,13 +907,13 @@ button:active {
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
   display: none;
   position: absolute;
-  background: white;
+  background: var(--surface);
   z-index: 1000;
   transform: scale(0.73);
   transform-origin: top left;
 }
 #pegmanMenu>div {
-  background-color: #fff;
+  background-color: var(--surface);
   cursor: pointer;
   padding: 0;
   transition: background-color 0.2s;
@@ -687,6 +958,25 @@ button:active {
   border-color: rgba(255, 255, 255, 0.8);
   transform: translateY(-1px);
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
+}
+
+:root[data-theme="dark"] .mute-button,
+:root[data-theme="hc"] .mute-button {
+  background: var(--surface);
+  color: var(--on-surface);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .mute-button:hover,
+:root[data-theme="hc"] .mute-button:hover {
+  background: var(--surface);
+  border-color: var(--focus-ring);
+}
+
+:root[data-theme="dark"] .mute-button.muted,
+:root[data-theme="hc"] .mute-button.muted {
+  background: var(--chrome-bg);
+  border-color: var(--border);
 }
 
 .mute-button:active {
@@ -744,6 +1034,19 @@ button:active {
   justify-content: center;
   min-width: 36px;
   height: 37px;
+}
+
+:root[data-theme="dark"] .icon-button,
+:root[data-theme="hc"] .icon-button {
+  background: var(--surface);
+  color: var(--on-surface);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .icon-button:hover,
+:root[data-theme="hc"] .icon-button:hover {
+  background: var(--surface);
+  border-color: var(--focus-ring);
 }
 
 .icon-button:hover {
@@ -871,6 +1174,18 @@ header.christmas h1::after {
   transition: all 0.3s ease;
 }
 
+:root[data-theme="dark"] #instructionBar {
+  background: linear-gradient(135deg, #2a2a2a 0%, #1e1e1e 100%);
+  border-bottom-color: #444;
+  color: var(--on-surface);
+}
+
+:root[data-theme="hc"] #instructionBar {
+  background: var(--chrome-bg);
+  border-bottom-color: var(--border);
+  color: var(--chrome-fg);
+}
+
 #instructionBar.hidden {
   display: none;
 }
@@ -943,8 +1258,37 @@ header.christmas h1::after {
   display: none;
 }
 
-/* Info button in instruction bar */
-#instructionBar .info-btn {
+/* Instruction bar in dark/HC: the pale-blue brand text (#1565c0)
+ * disappears against the dark instruction bar bg, and the brand-blue
+ * stage dropdown looks out of place. Route both through chrome vars. */
+:root[data-theme="dark"] #instructionBar #levelInstruction,
+:root[data-theme="dark"] #instructionBar #contextualHint,
+:root[data-theme="dark"] #instructionBar .stage-selector label,
+:root[data-theme="hc"] #instructionBar #levelInstruction,
+:root[data-theme="hc"] #instructionBar #contextualHint,
+:root[data-theme="hc"] #instructionBar .stage-selector label {
+  color: inherit;
+}
+
+:root[data-theme="dark"] #instructionBar .stage-selector select,
+:root[data-theme="hc"] #instructionBar .stage-selector select {
+  background: var(--surface);
+  color: var(--on-surface);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] #instructionBar .stage-selector select:hover,
+:root[data-theme="hc"] #instructionBar .stage-selector select:hover {
+  background: var(--surface);
+  border-color: var(--focus-ring);
+}
+
+/* Settings button (cog) in instruction bar — replaces the older "?"
+   info button. Same id slot in the bar; class renamed from .info-btn
+   to .settings-btn so the cog glyph + label semantics are clearer.
+   The grid-mode / grid-coding-mode override rules at the bottom of
+   this file still target .settings-btn for the same hide behavior. */
+#instructionBar .settings-btn {
   background: #1976d2;
   color: white;
   border: none;
@@ -964,27 +1308,19 @@ header.christmas h1::after {
   line-height: 1;
 }
 
-#instructionBar .info-btn:hover {
+#instructionBar .settings-btn:hover {
   background: #1565c0;
 }
 
-#instructionBar .info-btn:focus {
+#instructionBar .settings-btn:focus {
   outline: 2px solid #90caf9;
   outline-offset: 2px;
-}
-
-/* Settings section in shortcuts modal */
-.settings-section {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #e0e0e0;
-  margin-bottom: 20px;
 }
 
 .settings-heading {
   font-size: 1em;
   font-weight: 600;
-  color: #555;
+  color: var(--on-surface);
   margin: 0 0 10px 0;
   text-align: left;
   text-transform: uppercase;
@@ -996,7 +1332,7 @@ header.christmas h1::after {
   align-items: center;
   gap: 10px;
   font-size: 1em;
-  color: #333;
+  color: var(--on-surface);
 }
 
 .settings-group {
@@ -1005,34 +1341,409 @@ header.christmas h1::after {
   gap: 10px;
 }
 
-.setting-item {
+/* Theme-picker fieldset. Shares the .settings-group layout but zeroes
+ * out the browser's default fieldset chrome so the group reads as a
+ * plain stack of rows (consistent with the other top-level settings).
+ */
+.appearance-group {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.appearance-group > legend {
+  padding: 0;
+  margin: 0 0 10px 0;
+}
+
+/* Unified settings modal — widened for the 2-column layout. */
+/* Compound selector raises specificity above `dialog.result-modal`
+   (which sets max-width: 90%) so the modal's 95vw cap sticks on
+   narrow viewports. */
+.result-modal.shortcuts-modal {
+  width: 800px;
+  max-width: 95vw;
+  text-align: left;
+  position: relative;
+}
+
+.result-modal.shortcuts-modal > .result-modal-title {
+  padding-right: 44px;
+}
+
+.modal-close-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--on-surface);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.modal-close-x:hover {
+  background: var(--chrome-bg);
+  border-color: var(--border);
+}
+
+.modal-close-x:focus-visible {
+  outline: 2px solid #1976d2;
+  outline-offset: 1px;
+}
+
+:root[data-theme="hc"] .modal-close-x:focus-visible {
+  outline-color: var(--on-surface);
+}
+
+/* 2-column grid for the settings body. The main column holds the
+   mode selector (Pointer / Switches / Grid 3) and the panel for the
+   selected mode; the side column holds Appearance + the keyboard-nav
+   disclosure. Collapses to a single column on narrow viewports. */
+.settings-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 28px;
+  margin: 16px 0 20px;
+}
+
+@media (max-width: 760px) {
+  .settings-columns {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
+.settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-col > .settings-heading {
+  margin: 0;
+}
+
+/* Pointer / Switches share a true 2-way segmented control; Grid 3
+   sits alongside as a visually distinct "learn more" affordance. */
+.mode-selector {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.mode-selector-primary {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.mode-chip {
+  padding: 10px 12px;
+  font-size: 0.95em;
+  font-weight: 600;
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 0;
+  border-left: 1px solid var(--border);
+  cursor: pointer;
+  text-align: center;
+}
+
+.mode-selector-primary > .mode-chip:first-child {
+  border-left: 0;
+}
+
+/* The segmented primary group clips its children with overflow:hidden
+   for the rounded outer shape, which would eat the default outline-
+   offset:2px focus ring. Draw it inside instead. */
+.mode-selector-primary > .mode-chip:focus-visible {
+  outline-offset: -3px;
+}
+
+.mode-chip:hover:not([aria-pressed="true"]):not(.mode-chip--alt) {
+  filter: brightness(0.95);
+}
+
+.mode-chip[aria-pressed="true"] {
+  background: #1976d2;
+  color: #fff;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.15);
+}
+
+:root[data-theme="dark"] .mode-chip[aria-pressed="true"],
+:root[data-theme="hc"] .mode-chip[aria-pressed="true"] {
+  background: var(--on-surface);
+  color: var(--surface);
+}
+
+/* Grid 3 chip — outlined, link-coloured. It's a plain external link
+   (opens the grid-set index in a new tab) rather than a committable
+   mode, so it never fills in like the Pointer/Switches chips. */
+.mode-chip--alt {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 14px;
+  background: transparent;
+  color: #1976d2;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.mode-chip--alt:hover {
+  background: var(--chrome-bg);
+}
+
+:root[data-theme="dark"] .mode-chip--alt,
+:root[data-theme="hc"] .mode-chip--alt {
+  color: var(--on-surface);
+}
+
+.mode-chip-arrow {
+  margin-left: 2px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+/* Mode panels — one visible at a time, matched to the chip the user
+   picked. Share chrome; the switches panel also carries
+   .switch-access-panel for the controller's visibility toggle.
+   min-height reserves vertical space so switching between panels
+   with different content heights (Pointer / Switches / Grid 3)
+   doesn't make the modal jump. Sized to roughly match the switches
+   panel in its tallest config. */
+.mode-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--chrome-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  min-height: 420px;
+}
+
+.mode-panel.hidden {
+  display: none;
+}
+
+/* Experimental section inside the switches panel — holds the touch-
+   gestures toggle + its sub-settings. Collapsed by default; dashed
+   border signals the beta nature. */
+.experimental-section {
+  margin-top: auto;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+}
+
+.experimental-summary {
+  cursor: pointer;
+  font-size: 0.9em;
+  font-weight: 600;
+  color: var(--on-surface);
+  opacity: 0.85;
+  list-style: revert;
+  padding: 2px 0;
+}
+
+.experimental-summary:hover {
+  text-decoration: underline;
+}
+
+.experimental-section[open] > .experimental-summary {
+  margin-bottom: 8px;
+}
+
+.experimental-section > .switch-settings-info {
+  margin: 6px 0;
+}
+
+/* Prominent exit affordance for users already in touch-input mode —
+   lives inside #touchSettingsGroup so it only renders while touch is
+   the active input. */
+.touch-exit-btn {
+  flex: 1;
+  padding: 8px 14px;
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.touch-exit-btn:hover {
+  background: var(--chrome-bg);
+}
+
+.mode-info {
+  margin: 0;
+  font-size: 0.9em;
+  color: var(--on-surface);
+  opacity: 0.85;
+  line-height: 1.4;
+}
+
+.block-movement-group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.block-movement-group > legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+  font-size: 0.95em;
+}
+
+.block-movement-option {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.block-movement-option:hover {
+  background: var(--chrome-bg);
+}
+
+.block-movement-option:has(input:checked) {
+  border-color: #1976d2;
+  box-shadow: inset 0 0 0 1px #1976d2;
+}
+
+.block-movement-option:focus-within {
+  outline: 2px solid #1976d2;
+  outline-offset: 1px;
+}
+
+:root[data-theme="dark"] .block-movement-option:has(input:checked),
+:root[data-theme="hc"] .block-movement-option:has(input:checked) {
+  border-color: var(--on-surface);
+  box-shadow: inset 0 0 0 1px var(--on-surface);
+}
+
+:root[data-theme="dark"] .block-movement-option:focus-within,
+:root[data-theme="hc"] .block-movement-option:focus-within {
+  outline-color: var(--on-surface);
+}
+
+.bm-illustration {
+  position: relative;
+  flex: 0 0 auto;
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  cursor: pointer;
-  transition: background-color 0.2s;
-  text-align: left;
+  background-color: var(--chrome-bg);
+  background-size: cover;
+  background-position: center;
 }
 
-.setting-item:hover {
-  background-color: #f5f5f5;
+/* "Both" option skips the screenshot — the two input-method cursors
+   on a neutral tile read as "either of these works" without the
+   screenshots fighting for space. */
+.bm-illustration--both {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }
 
-.setting-item input[type="checkbox"] {
-  cursor: pointer;
-  width: 18px;
-  height: 18px;
+.bm-both-icon {
+  width: 24px;
+  height: 24px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
 }
 
-.setting-item span {
-  font-size: 1em;
-  color: #333;
-  user-select: none;
+.bm-illustration--drag {
+  background-image: url('./assets/block-drag.png');
 }
 
-/* Shortcuts modal content */
+.bm-illustration--click {
+  background-image: url('./assets/block-click.png');
+}
+
+/* Overlay a canonical cursor glyph on the illustration — the source
+   screenshots don't capture the OS cursor cleanly, so we paint it in.
+   Positions are tuned to each image: grab sits on the dragged block,
+   pointer sits over a highlighted connection. */
+.bm-cursor {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
+}
+
+/* Centred on the "turn" block the illustration shows being dragged. */
+.bm-cursor--grab {
+  top: 50%;
+  left: 68%;
+  transform: translate(-50%, -50%);
+}
+
+/* Arrow tip (upper-left of the SVG) parks on the top-row green
+   connection target in the illustration. */
+.bm-cursor--pointer {
+  top: 10%;
+  left: 14%;
+}
+
+.bm-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bm-label {
+  font-weight: 600;
+  font-size: 0.95em;
+}
+
+.bm-desc {
+  font-size: 0.85em;
+  opacity: 0.75;
+  line-height: 1.3;
+}
+
+/* Hidden checkbox retained so index.ts's applyEnabled / touch-mode
+   wiring still has a canonical boolean to read + write. The mode
+   chips drive it programmatically. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .shortcuts-modal .shortcuts-list {
   display: flex;
   flex-direction: column;
@@ -1046,7 +1757,7 @@ header.christmas h1::after {
   align-items: center;
   gap: 8px;
   font-size: 1em;
-  color: #333;
+  color: var(--on-surface);
 }
 
 .shortcuts-modal .shortcut-item kbd {
@@ -1055,6 +1766,7 @@ header.christmas h1::after {
   font-family: monospace;
   font-size: 0.9em;
   background: #f5f5f5;
+  color: #1a1a1a;
   border: 1px solid #ccc;
   border-radius: 4px;
   box-shadow: 0 1px 0 #999;
@@ -1073,68 +1785,443 @@ header.christmas h1::after {
   border-color: #b71c1c;
 }
 
+:root[data-theme="dark"] .shortcuts-modal .delete-data-btn,
+:root[data-theme="hc"] .shortcuts-modal .delete-data-btn {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid #c62828;
+}
+
+:root[data-theme="dark"] .shortcuts-modal .delete-data-btn:hover,
+:root[data-theme="hc"] .shortcuts-modal .delete-data-btn:hover {
+  background: var(--surface);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
 .shortcuts-modal .about-link {
-  display: block;
-  margin-top: 12px;
-  font-size: 0.85em;
-  color: #666;
-  text-align: center;
+  display: inline-block;
+  margin-left: 32px;
+  font-size: 1em;
+  color: var(--on-surface);
   text-decoration: none;
+  align-self: center;
 }
 
 .shortcuts-modal .about-link:hover {
   text-decoration: underline;
 }
 
-/* Sidebar toggle button */
-.sidebar-toggle {
-  --element-color: #666;
-  position: relative;
-  flex-shrink: 0;
-  width: 24px;
-  background: #e0e0e0;
-  border: none;
-  border-left: 1px solid #ccc;
-  border-right: 1px solid #ccc;
+/* Switches panel ID preserved for SwitchScanSettings.setPanelVisible —
+   layout now inherits from .mode-panel. */
+.switch-access-panel.hidden {
+  display: none;
+}
+
+/* In grid mode, switch scan is mutually exclusive — hide the whole
+   mode-selector area (left column). Theme + keyboard reference in the
+   right column stay accessible. */
+body.grid-mode #switchAccessSection,
+body.grid-coding-mode #switchAccessSection {
+  display: none !important;
+}
+
+.shortcuts-disclosure-summary {
   cursor: pointer;
-  display: none; /* Hidden - using panel resizer instead */
+  font-size: 0.95em;
+  font-weight: 600;
+  color: #1976d2;
+  list-style: revert; /* keep the default disclosure triangle */
+  padding: 4px 0;
+}
+
+:root[data-theme="dark"] .shortcuts-disclosure-summary,
+:root[data-theme="hc"] .shortcuts-disclosure-summary {
+  color: var(--on-surface);
+}
+
+.shortcuts-disclosure-summary:hover {
+  text-decoration: underline;
+}
+
+.shortcuts-disclosure[open] .shortcuts-disclosure-summary {
+  margin-bottom: 8px;
+}
+
+/* Switch-scan settings — one row per control (inline label on the
+   left, control(s) on the right). Groups only wrap multiple rows
+   (e.g. the Scan-mode fieldset with its two radios). */
+
+.switch-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.switch-settings-group.hidden {
+  display: none;
+}
+
+.switch-settings-subheading {
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--on-surface);
+  margin: 0 0 2px;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.75;
+}
+
+.switch-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  font-size: 1em;
+  color: var(--on-surface);
+}
+
+/* Left-aligned inline label — fixed gutter so controls line up down
+   the panel. */
+.switch-settings-label {
+  flex: 0 0 auto;
+  min-width: 150px;
+  font-weight: 500;
+}
+
+/* Sliders stretch to fill the row between label and value. */
+.switch-settings-row > input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Read-only display of the currently bound key — Step B will swap
+   in the live captured value. */
+.switch-settings-current {
+  display: inline-block;
+  padding: 4px 10px;
+  font-family: monospace;
+  font-size: 0.95em;
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+  min-width: 60px;
+  text-align: center;
+}
+
+.switch-settings-capture {
+  padding: 6px 12px;
+  font-size: 0.9em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--on-surface);
+  cursor: pointer;
+}
+
+.switch-settings-capture:hover:not(:disabled) {
+  filter: brightness(0.95);
+  border-color: var(--focus-ring);
+}
+
+.switch-settings-capture:disabled {
+  cursor: not-allowed;
+}
+
+.switch-settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.switch-settings-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+
+.switch-settings-note {
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--on-surface);
+  font-style: italic;
+}
+
+/* Dim the scan-speed + audio sections so they're visibly inert
+   when the relevant mode doesn't enable them. */
+.switch-settings-disabled {
+  opacity: 0.5;
+}
+
+.switch-settings-disabled input,
+.switch-settings-disabled label {
+  cursor: not-allowed;
+}
+
+/* Switch C (Back) clear button — same chrome as the capture button so
+   the row reads as two paired affordances rather than mixing button
+   styles. */
+.switch-settings-clear {
+  padding: 6px 12px;
+  font-size: 0.9em;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--on-surface);
+  cursor: pointer;
+}
+
+.switch-settings-clear:hover:not(:disabled) {
+  filter: brightness(0.95);
+  border-color: var(--focus-ring);
+}
+
+.switch-settings-clear:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Capture-button "Press a key..." state. Distinctive border + tint
+   so the user knows the modal is listening — without animating (eye-
+   gaze users find blinking borders hard to track). */
+.switch-settings-capture.switch-settings-capturing {
+  border-color: #2962ff;
+  background: #e3f2fd;
+  color: #0d47a1;
+  outline: 2px solid #2962ff;
+  outline-offset: 1px;
+}
+
+:root[data-theme="dark"] .switch-settings-capture.switch-settings-capturing,
+:root[data-theme="hc"] .switch-settings-capture.switch-settings-capturing {
+  background: var(--surface);
+  color: var(--on-surface);
+  border-color: var(--focus-ring);
+  outline-color: var(--focus-ring);
+}
+
+/* Transient validation error below a capture row. Empty (no text)
+   by default so the layout doesn't jump when there's nothing to say. */
+.switch-settings-error {
+  margin: 4px 0 0;
+  font-size: 0.85em;
+  color: #c62828;
+  min-height: 1em;
+}
+
+.switch-settings-error:empty {
+  margin: 0;
+  min-height: 0;
+}
+
+/* "URL settings active" hint — shown near the top of the modal body
+   when at least one ?switchAdvance / ?switchSelect / ?scanMode URL
+   param is in effect. Small + italic + neutral grey so it's visible
+   but not alarming; it's informational, not an error. */
+.switch-settings-url-note {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  font-size: 0.85em;
+  font-style: italic;
+  color: var(--on-surface);
+  background: var(--surface);
+  border-left: 3px solid var(--border);
+  border-radius: 2px;
+}
+
+/* Info hint inside a settings group — e.g. "Refresh to apply touch
+   mode". Same visual language as the URL-override note but positioned
+   inside the group it describes rather than at the top of the modal. */
+.switch-settings-info {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  font-size: 0.85em;
+  color: var(--on-surface);
+  background: var(--surface);
+  border-left: 3px solid #4fc3f7;
+  border-radius: 2px;
+}
+
+/* Touch-switch entry countdown overlay — rendered as a native
+   <dialog> + showModal() so it joins the browser's top layer and
+   isn't covered by other dialogs that fire after boot (e.g. stage
+   intro). The default UA max-width / padding / border are reset so
+   the dim fills the viewport. */
+dialog.switch-touch-entry-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 24px;
+  border: none;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s, width 0.2s;
-  z-index: 10;
+  touch-action: none;
 }
 
-.sidebar-toggle:hover {
-  background: #d0d0d0;
+dialog.switch-touch-entry-overlay::backdrop {
+  background: rgba(0, 0, 0, 0.6);
 }
 
-.sidebar-toggle .toggle-icon {
+.switch-touch-entry-cancel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: min(90vw, 480px);
+  height: min(70vh, 480px);
+  padding: 24px;
+  background: #ff8f00;
+  color: #fff;
+  border: 6px solid #fff;
+  border-radius: 20px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  font-family: inherit;
+  touch-action: none;
+}
+
+:root[data-theme="dark"] .switch-touch-entry-cancel,
+:root[data-theme="hc"] .switch-touch-entry-cancel {
+  background: var(--surface);
+  color: var(--on-surface);
+  border-color: var(--border);
+}
+
+.switch-touch-entry-cancel:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 4px;
+}
+
+.switch-touch-entry-label {
+  font-size: 24px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.switch-touch-entry-countdown {
+  font-size: 96px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.switch-touch-entry-hint {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* Mid-session refresh prompt — shown when the user re-enables switch
+   access while input mode is already set to Touch. Modal <dialog>,
+   lives in the top layer alongside the entry countdown. */
+dialog.switch-touch-refresh-prompt {
+  max-width: min(90vw, 420px);
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  color: var(--on-surface);
+}
+
+dialog.switch-touch-refresh-prompt::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.switch-touch-refresh-title {
+  margin: 0 0 8px;
   font-size: 18px;
-  font-weight: bold;
-  color: #666;
-  transition: transform 0.3s ease;
+  font-weight: 500;
 }
 
-/* Collapsed state */
-.container.sidebar-collapsed .sidebar-toggle .toggle-icon {
-  transform: rotate(180deg);
+.switch-touch-refresh-body {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--on-surface);
 }
 
-.container.sidebar-collapsed .game-container {
-  width: 0;
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
-  opacity: 0;
+.switch-touch-refresh-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
-.game-container {
-  transition: width 0.3s ease, min-width 0.3s ease, padding 0.3s ease, opacity 0.3s ease;
+.switch-touch-refresh-buttons button {
+  min-width: 96px;
+  white-space: nowrap;
 }
 
-/* Blockly expands when sidebar collapsed */
-.container.sidebar-collapsed .blockly-container {
-  flex: 1;
+.switch-touch-refresh-ok {
+  background: var(--chrome-bg);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+}
+
+.switch-touch-refresh-reload {
+  background: #1976d2;
+  color: #fff;
+}
+
+:root[data-theme="dark"] .switch-touch-refresh-reload,
+:root[data-theme="hc"] .switch-touch-refresh-reload {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid #1976d2;
+}
+
+:root[data-theme="dark"] .switch-touch-refresh-reload:hover,
+:root[data-theme="hc"] .switch-touch-refresh-reload:hover {
+  background: var(--surface);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* Body class applied while touch-switch mode is active. Disables
+   Blockly's own gesture surfaces (workspace, toolbox, widget divs
+   for dropdowns/field menus) so swipes don't double-trigger scan +
+   Blockly action. Document-level touch listeners still fire — this
+   only blocks hit-testing to Blockly's internal pointer handlers. */
+body.touch-switch-active #blocklyDiv,
+body.touch-switch-active .blocklyWidgetDiv,
+body.touch-switch-active .blocklyDropDownDiv,
+body.touch-switch-active .blocklyToolboxDiv {
+  pointer-events: none;
+}
+
+/* Persistent corner chip shown while touch mode is active. Visual-
+   only — pointer-events: none so a touch on it falls through to the
+   adapter's document listener and counts as a tap/swipe
+   like any other screen position. */
+.switch-touch-indicator {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 9999;
+  padding: 6px 12px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 999px;
+  pointer-events: none;
+  user-select: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
 /* Hide zoom controls when workspace is narrow (but keep trash visible) */
@@ -1169,13 +2256,21 @@ header.christmas h1::after {
   background: linear-gradient(180deg, #f8f9fa 0%, #e9ecef 100%);
 }
 
+:root[data-theme="dark"] .immediate-mode-panel {
+  background: linear-gradient(180deg, #1a1a1a 0%, #121212 100%);
+}
+
+:root[data-theme="hc"] .immediate-mode-panel {
+  background: var(--chrome-bg);
+}
+
 .immediate-mode-panel.hidden {
   display: none;
 }
 
 .immediate-hint {
   font-size: 16px;
-  color: #495057;
+  color: var(--on-surface);
   text-align: center;
   max-width: 320px;
   line-height: 1.5;
@@ -1231,6 +2326,38 @@ header.christmas h1::after {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
+  display: inline-block;
+  background-color: currentColor;
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+}
+
+.cmd-icon-steps {
+  mask-image: url('assets/steps.svg');
+  -webkit-mask-image: url('assets/steps.svg');
+}
+.cmd-icon-turn-left {
+  mask-image: url('assets/turn_left.svg');
+  -webkit-mask-image: url('assets/turn_left.svg');
+}
+.cmd-icon-turn-right {
+  mask-image: url('assets/turn_right.svg');
+  -webkit-mask-image: url('assets/turn_right.svg');
+}
+
+/* Under forced-colors mode the browser forces non-form-control
+ * background-color to Canvas, so `background-color: currentColor` on
+ * our mask spans would paint the icon in Canvas rather than the
+ * ButtonText we want. Pin to ButtonText explicitly — system keyword
+ * author values are preserved by forced-colors, not re-forced. */
+@media (forced-colors: active) {
+  .command-btn .cmd-icon {
+    background-color: ButtonText;
+  }
 }
 
 .command-btn .cmd-label {
@@ -1242,7 +2369,7 @@ header.christmas h1::after {
   display: flex;
   gap: 16px;
   font-size: 12px;
-  color: #6c757d;
+  color: var(--on-surface);
   flex-wrap: wrap;
   justify-content: center;
 }
@@ -1253,6 +2380,7 @@ header.christmas h1::after {
   font-family: monospace;
   font-size: 12px;
   background: white;
+  color: #1a1a1a;
   border: 1px solid #ced4da;
   border-radius: 4px;
   box-shadow: 0 1px 0 #adb5bd;
@@ -1381,6 +2509,13 @@ header.christmas h1::after {
   pointer-events: none;
 }
 
+:root[data-theme="dark"] .level-banner,
+:root[data-theme="hc"] .level-banner {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+}
+
 .level-banner.active {
   transform: translate(-50%, -50%) scale(1);
   opacity: 1;
@@ -1458,8 +2593,9 @@ header.christmas h1::after {
 
 /* Native dialog element */
 dialog.result-modal {
-  border: none;
-  background: white;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--on-surface);
   border-radius: 12px;
   padding: 24px 32px;
   min-width: 280px;
@@ -1489,6 +2625,20 @@ dialog.result-modal::backdrop {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
+}
+
+/* Opacity-only variant used while switch-scan is active. The scan
+ * controller reparents its overlay chrome into open modals so the ring
+ * renders in the top layer with the dialog; a `transform` on the
+ * dialog would create a new containing block for those position:fixed
+ * children for the 200ms the slide-in runs, drawing the ring in the
+ * wrong place. Mouse / keyboard users keep the full slide-in. */
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+body.switch-scan-active dialog.result-modal {
+  animation: modalFadeIn 0.2s ease-out;
 }
 
 /* Success variant - green accent */
@@ -1525,6 +2675,21 @@ dialog.result-modal::backdrop {
   color: #1976d2;
 }
 
+/* Dark/HC: result-modal state titles + stage-intro name follow
+ * --on-surface so they're readable against the dark dialog surface.
+ * The 4px border-top state accent (green/grey/blue) stays as the
+ * state signal. */
+:root[data-theme="dark"] .result-modal.success .result-modal-title,
+:root[data-theme="hc"] .result-modal.success .result-modal-title,
+:root[data-theme="dark"] .result-modal.failure .result-modal-title,
+:root[data-theme="hc"] .result-modal.failure .result-modal-title,
+:root[data-theme="dark"] .result-modal.stage-intro .result-modal-title,
+:root[data-theme="hc"] .result-modal.stage-intro .result-modal-title,
+:root[data-theme="dark"] .stage-intro-name,
+:root[data-theme="hc"] .stage-intro-name {
+  color: var(--on-surface);
+}
+
 .result-modal.stage-intro .result-modal-message {
   white-space: pre-line;
 }
@@ -1538,7 +2703,7 @@ dialog.result-modal::backdrop {
 
 .result-modal-message {
   margin: 0 0 20px;
-  color: #333;
+  color: var(--on-surface);
   font-size: 1em;
   line-height: 1.4;
 }
@@ -1563,6 +2728,21 @@ dialog.result-modal::backdrop {
   cursor: pointer;
   transition: background-color 0.15s ease;
   overflow: hidden;
+}
+
+:root[data-theme="dark"] .result-modal-ok,
+:root[data-theme="hc"] .result-modal-ok {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid #2196f3;
+}
+
+:root[data-theme="dark"] .result-modal-ok:hover,
+:root[data-theme="hc"] .result-modal-ok:hover {
+  background: var(--surface);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .result-modal-ok .ok-text {
@@ -1632,6 +2812,21 @@ dialog.result-modal::backdrop {
   background: #424242;
 }
 
+:root[data-theme="dark"] .result-modal-cancel,
+:root[data-theme="hc"] .result-modal-cancel {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+}
+
+:root[data-theme="dark"] .result-modal-cancel:hover,
+:root[data-theme="hc"] .result-modal-cancel:hover,
+:root[data-theme="dark"] .result-modal-cancel:active,
+:root[data-theme="hc"] .result-modal-cancel:active {
+  background: var(--surface);
+  border-color: var(--focus-ring);
+}
+
 /* Graduation modal buttons */
 .graduation-buttons {
   flex-direction: column;
@@ -1662,6 +2857,38 @@ dialog.result-modal::backdrop {
   background: #424242;
 }
 
+:root[data-theme="dark"] .graduation-primary,
+:root[data-theme="hc"] .graduation-primary {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid #4caf50;
+}
+
+:root[data-theme="dark"] .graduation-primary:hover,
+:root[data-theme="hc"] .graduation-primary:hover,
+:root[data-theme="dark"] .graduation-primary:active,
+:root[data-theme="hc"] .graduation-primary:active {
+  background: var(--surface);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+:root[data-theme="dark"] .graduation-secondary,
+:root[data-theme="hc"] .graduation-secondary {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+}
+
+:root[data-theme="dark"] .graduation-secondary:hover,
+:root[data-theme="hc"] .graduation-secondary:hover,
+:root[data-theme="dark"] .graduation-secondary:active,
+:root[data-theme="hc"] .graduation-secondary:active {
+  background: var(--surface);
+  border-color: var(--focus-ring);
+}
+
 /* ============================================================
    Grid Mode Styles
    Used when grid=1 URL parameter is active with practice mode
@@ -1673,12 +2900,11 @@ dialog.result-modal::backdrop {
 body.grid-mode .mode-label,
 body.grid-mode .mode-toggle,
 body.grid-mode .blockly-container,
-body.grid-mode .sidebar-toggle,
 body.grid-mode .level-selector,
 body.grid-mode #runButton,
 body.grid-mode #ghostRunButton,
 body.grid-mode #resetButton,
-body.grid-mode .info-btn {
+body.grid-mode .settings-btn {
   display: none !important;
 }
 
@@ -1716,6 +2942,13 @@ body.grid-mode .game-container {
   margin-bottom: 8px;
 }
 
+:root[data-theme="dark"] .grid-mode-level,
+:root[data-theme="hc"] .grid-mode-level {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+}
+
 .grid-mode-level.hidden {
   display: none;
 }
@@ -1730,6 +2963,13 @@ body.grid-mode .game-container {
   background: #e3f2fd;
   border-radius: 8px;
   margin-top: 16px;
+}
+
+:root[data-theme="dark"] .grid-mode-instruction-count,
+:root[data-theme="hc"] .grid-mode-instruction-count {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
 }
 
 .grid-mode-instruction-count.hidden {
@@ -1754,21 +2994,11 @@ body.grid-mode .game-controls {
   display: none;
 }
 
-/* Override sidebar-collapsed styles in grid mode - sidebar is already hidden,
-   so game-container should remain visible */
-body.grid-mode .container.sidebar-collapsed .game-container {
-  width: 100%;
-  min-width: auto;
-  padding: 0;
-  overflow: visible;
-  opacity: 1;
-}
-
 /* Grid mode body - fit viewport without scrolling */
 body.grid-mode {
   height: 100vh;
   overflow: hidden;
-  background: white;
+  background: var(--chrome-bg);
 }
 
 /* Canvas size is set dynamically by JS (getCanvasSize); no CSS constraints needed. */
@@ -1782,12 +3012,11 @@ body.grid-mode {
 /* Hide UI elements in grid coding mode */
 body.grid-coding-mode .mode-label,
 body.grid-coding-mode .mode-toggle,
-body.grid-coding-mode .sidebar-toggle,
 body.grid-coding-mode .level-selector,
 body.grid-coding-mode #runButton,
 body.grid-coding-mode #ghostRunButton,
 body.grid-coding-mode #resetButton,
-body.grid-coding-mode .info-btn,
+body.grid-coding-mode .settings-btn,
 body.grid-coding-mode #capacityBubble,
 body.grid-coding-mode #immediateModePanel {
   display: none !important;
@@ -1807,7 +3036,7 @@ body.grid-coding-mode .blocklyFlyout {
 body.grid-coding-mode {
   height: 100vh;
   overflow: hidden;
-  background: white;
+  background: var(--chrome-bg);
 }
 
 /* Container layout for grid coding mode - side by side */
@@ -1872,6 +3101,13 @@ body.grid-coding-mode .game-container {
   border-radius: 6px;
 }
 
+:root[data-theme="dark"] .grid-coding-level,
+:root[data-theme="hc"] .grid-coding-level {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+}
+
 .grid-coding-level.hidden {
   display: none;
 }
@@ -1907,6 +3143,13 @@ body.grid-coding-mode .game-container.compact {
   border-radius: 8px;
 }
 
+:root[data-theme="dark"] .grid-coding-block-count,
+:root[data-theme="hc"] .grid-coding-block-count {
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--border);
+}
+
 /* Canvas wrapper in grid coding mode - height determines width via aspect-ratio */
 body.grid-coding-mode .canvas-wrapper {
   flex: 1;
@@ -1924,20 +3167,6 @@ body.grid-coding-mode .canvas-wrapper {
 /* Hide regular game controls in grid coding mode */
 body.grid-coding-mode .game-controls {
   display: none;
-}
-
-/* Override sidebar-collapsed styles in grid coding mode */
-body.grid-coding-mode .container.sidebar-collapsed .game-container {
-  width: 100%;
-  min-width: auto;
-  padding: 0;
-  overflow: visible;
-  opacity: 1;
-}
-
-body.grid-coding-mode .container.sidebar-collapsed .blockly-container {
-  display: flex !important;
-  opacity: 1;
 }
 
 /* Canvas size is set dynamically by JS (getCanvasSize); no CSS constraints needed. */
@@ -2249,4 +3478,282 @@ body.dance-mode #resetButton {
 }
 .dance-mute-btn.is-muted .dance-mute-off {
   display: inline;
+}
+
+/* === Switch Scan Mode ===
+ * Highlight + sentinel + action/dropdown menus rendered by
+ * `switch-scan-mode.ts`. Phase 1 polish: warm amber outline with a
+ * dark inner ring so the focus marker stays legible on both the
+ * light page chrome and the Blockly workspace.
+ */
+
+/* Suppress the plugin's thick orange workspace focus ring while
+ * switch-scan is active — it competes visually with the amber scan
+ * highlight. Toolbox outline is left intact (reads as panel chrome,
+ * doesn't clash). `!important` is needed to outrank the plugin's
+ * .blocklyKeyboardNavigation-scoped rules (higher specificity). */
+body.switch-scan-active .blocklyWorkspaceFocusRing {
+  stroke: none !important;
+}
+
+.switch-scan-highlight {
+  position: fixed;
+  pointer-events: none;
+  /* `border-box` so the border stays inside the sizing rect and
+   * doesn't clip past the viewport at screen edges. */
+  box-sizing: border-box;
+  /* Amber reads well against the Blockly workspace's pale grid
+   * background while still being unmistakably "the focus marker."
+   * In HC mode the var resolves to #ffff00 (classic VI yellow). */
+  border: 4px solid var(--focus-ring);
+  border-radius: 6px;
+  /* Inner light ring keeps the amber readable against dark blocks. */
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+  z-index: 10000;
+  transition: top 80ms linear, left 80ms linear, width 80ms linear, height 80ms linear;
+}
+/* Pinned-subject outline — dashed amber ring marking the block that
+ * the current action frame operates on (action-menu / Edit dropdown /
+ * Move candidates). Persists across sub-scans while the solid
+ * scan-cursor cycles through menu items or candidate connectors.
+ * Design: solid ring = "cursor is here now"; dashed ring = "this is
+ * the subject of the action you're configuring." Sits one layer below
+ * the solid highlight so overlapping edges read solid-on-top. No CSS
+ * transition — dashed borders animating during reflow look jittery. */
+.switch-scan-pinned {
+  position: fixed;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 3px dashed var(--focus-ring);
+  border-radius: 6px;
+  z-index: 9999;
+}
+/* Sentinel chip: positioning is left to the caller. `applySentinelChip`
+ * anchors the chip's top-left corner via `top`/`left` next to the
+ * last preceding item in the active group's reading flow; if neither
+ * the primary nor the wrap placement fits, it falls back to a fixed
+ * `bottom`/`right` corner slot. The move-candidates frame uses its
+ * own Cancel chip anchored to its own fixed slot.
+ */
+.switch-scan-sentinel {
+  position: fixed;
+  transform: none;
+  padding: 10px 16px;
+  background: var(--surface);
+  color: var(--on-surface);
+  font-weight: 700;
+  font-size: 14px;
+  border-radius: 999px;
+  /* Neutral ring in the chip's own text colour: default for chips
+   * that stay visible even when the scan cursor is elsewhere (e.g.
+   * the Move Cancel chip). A persistent amber ring on those would
+   * read as "always highlighted". Chips that are only shown while
+   * they ARE the scan cursor opt into the amber ring via
+   * `.switch-scan-sentinel-active-only` below. */
+  border: 2px solid var(--on-surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  z-index: 10000;
+  pointer-events: none;
+}
+/* Modifier for sentinel chips that are only displayed while the scan
+ * cursor is on them (e.g. the sub-scan "Back" chip). These should
+ * look like the scan cursor since visibility == being the target, so
+ * they wear the amber ring + outer-dark / inner-light contrast rings
+ * that match `.switch-scan-highlight`. */
+.switch-scan-sentinel-active-only {
+  border: 4px solid var(--focus-ring);
+  box-shadow:
+    0 0 0 2px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.5),
+    0 2px 8px rgba(0, 0, 0, 0.35);
+}
+/* Auto-scan idle affordance. Visible only while the scanner is in
+ * auto mode AND hasn't started cycling yet — tells the user they
+ * need to press to wake it up. Distinct blue palette so it doesn't
+ * look like the orange sentinel chip (which is a totally different
+ * state). Centered along the bottom edge so it reads as a page-level
+ * instruction rather than being tied to any specific highlight. */
+.switch-scan-idle-chip {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 22px;
+  background: #1565c0;
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  z-index: 10000;
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .switch-scan-idle-chip,
+:root[data-theme="hc"] .switch-scan-idle-chip {
+  background: var(--surface);
+  color: var(--on-surface);
+  border-color: var(--border);
+}
+.switch-scan-action-menu,
+.switch-scan-dropdown-menu {
+  position: fixed;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 9999;
+  pointer-events: none; /* Switch user navigates; clicks would bypass scan order */
+  min-width: 140px;
+  font-family: sans-serif;
+  font-size: 14px;
+}
+.switch-scan-menu-item {
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--chrome-bg);
+  color: var(--on-surface);
+  /* Left-align action labels so they read as a tidy vertical list
+   * rather than centered chips — easier to scan visually as the
+   * highlight steps through them. Slightly bolder weight gives the
+   * action verbs a touch more presence without becoming shouty. */
+  text-align: left;
+  font-weight: 600;
+}
+
+/* Dropdown-values overlay (shown after Edit on a block with a
+ * FieldDropdown) gets a darker treatment than the action menu so:
+ *   1. The user can visually tell they've stepped into a different
+ *      sub-mode (picking a value vs. picking an action).
+ *   2. Option icons sourced from the maze's white-filled direction
+ *      SVGs (e.g. `turn_left.svg`) remain visible — on the default
+ *      near-white `.switch-scan-menu-item` background the white
+ *      arrows were illegible (white-on-offwhite).
+ *
+ * Scoped strictly to `.switch-scan-dropdown-menu` so Blockly's own
+ * dropdown widget (used by mouse/keyboard users outside switch-scan)
+ * is untouched.
+ */
+.switch-scan-dropdown-menu {
+  background: var(--surface-alt);
+  /* Nudge the dropdown-values overlay up a touch so it sits closer to
+   * the block being edited. The shared `anchorMenuToBlock` positions
+   * both the action menu AND this menu the same `+ 8px` below the
+   * block, but the dropdown menu reads as sitting a little too low in
+   * practice. CSS-only bump keeps the action-menu position unchanged. */
+  transform: translateY(-7px);
+}
+.switch-scan-dropdown-menu .switch-scan-menu-item {
+  background: var(--surface-alt);
+  color: var(--on-surface-alt);
+}
+/* Maze direction-arrow SVGs (`turn_left.svg`, `turn_right.svg`) are
+ * authored as white fills for use on coloured Blockly blocks. Against
+ * the dark dropdown-row background above they read fine; but if a
+ * future skin/theme darkens further or a designer swaps in a dark
+ * arrow, the filter below is a safe no-op for already-dark icons.
+ * Coloured icons (red_circle.svg, blue_square.svg) keep their hue —
+ * we only normalise brightness, not chroma. */
+.switch-scan-dropdown-menu .switch-scan-menu-item img {
+  /* Drop-shadow halo lifts white icons off the dark background and
+   * also adds a subtle outline to coloured icons, without recolouring
+   * them. Two stacked shadows fake an outline on all four sides. */
+  filter:
+    drop-shadow(0 0 1px rgba(0, 0, 0, 0.6))
+    drop-shadow(0 0 1px rgba(0, 0, 0, 0.6));
+  vertical-align: middle;
+}
+
+/* High-contrast block theme (paired with page [data-theme="hc"]).
+   Block body: white fill (from themes.ts highContrastTheme) with dark
+   label text. Dropdown/editable field pills: dark fill with white text,
+   so they read as clearly interactive chips against the white block
+   body. The existing white dropdown chevron is already readable on a
+   dark pill, no override needed. */
+
+/* Default: all SVG text in HC mode is dark (block labels like "move
+   forward" / "if there is a path"). Both the <text> and inner <tspan>
+   nodes need the override because zelos sets inline fill on tspans. */
+:root[data-theme="hc"] .blocklyText,
+:root[data-theme="hc"] .blocklyText tspan {
+  fill: #111 !important;
+}
+
+/* Exception: text inside an editable field (dropdowns, text inputs)
+   sits on top of the dark pill below, so it needs to be white. The
+   nested tspan selector catches zelos's inline-filled glyphs (e.g. the
+   ↺/↻ suffixes on the turn-direction dropdown). */
+:root[data-theme="hc"] .blocklyEditableField .blocklyText,
+:root[data-theme="hc"] .blocklyEditableField .blocklyText tspan,
+:root[data-theme="hc"] .blocklyDropdownText {
+  fill: #ffffff !important;
+}
+
+/* The pill itself. Zelos paints this using the block's secondary/tertiary
+   theme colour; override to a dark fill with a crisp black outline. */
+:root[data-theme="hc"] .blocklyDropdownRect,
+:root[data-theme="hc"] .blocklyFieldRect {
+  fill: #2a2a2a !important;
+  stroke: #000 !important;
+}
+
+/* Hover pill retains the HC dark fill. Without this the global
+   .blocklyField:hover rule above washes the pill to a translucent-black
+   overlay on the white HC block body, dimming the white pill text. */
+:root[data-theme="hc"] .blocklyField:hover > .blocklyFieldRect {
+  fill: #2a2a2a !important;
+  stroke: #000 !important;
+}
+
+/* Thicker outlines for the block bodies themselves. Zelos's default
+   stroke-width is 1px; doubling it makes block edges much easier to
+   track visually, which is the whole point of HC mode. */
+:root[data-theme="hc"] .blocklyPath {
+  stroke-width: 2px !important;
+}
+
+/* Thicker orange stroke on the HC-themed committed-selection /
+   keyboard-focused block so the marker reads at HC weight. The
+   plugin paints the same #ff6600 but at 2px for `.blocklySelected`
+   and gates the `.blocklyActiveFocus` stroke on a
+   `.blocklyKeyboardNavigation` ancestor; re-stating the colour
+   here (gated only by the HC theme, not by the keyboard-nav class)
+   keeps the stroke on regardless of that gate, and bumps the width
+   to 3px for HC parity. */
+:root[data-theme="hc"] .blocklySelected > .blocklyPath,
+:root[data-theme="hc"] .blocklyActiveFocus.blocklyPath,
+:root[data-theme="hc"] .blocklyActiveFocus > .blocklyPath {
+  stroke: #ff6600 !important;
+  stroke-width: 3px !important;
+}
+
+/* Zelos paints the committed selection with a second overlay path
+   (`.blocklyPathSelected`) that applies an SVG glow filter driven by
+   the theme's `selectedGlowColour`. Blockly's default glow colour is
+   goldenrod #fc3, and the HC theme's `selectedGlowOpacity: 0` isn't
+   honoured by the filter — so the glow drowns the orange stroke
+   above in a yellow halo. Kill the filter here so only the stroke
+   paints. */
+:root[data-theme="hc"] .blocklySelected > .blocklyPath.blocklyPathSelected {
+  filter: none !important;
+}
+
+/* While the switch-scan cursor is operating on a workspace block
+   (`blocks` sub-scan on the workspace, action menu, block Edit
+   dropdown, or move preview) the amber scan ring / dashed pinned
+   outline are the primary focus markers; Blockly's selection and
+   active-focus strokes on the same block would compete. Hide them
+   in those frames only — leave them visible while the scan is on
+   the toolbox / header / dom-item regions or the outer workspace
+   region, since the committed selection is what tells the user
+   WHERE a newly-inserted block will land. */
+body.switch-scan-on-workspace-block .blocklySelected > .blocklyPath,
+body.switch-scan-on-workspace-block .blocklyActiveFocus.blocklyPath,
+body.switch-scan-on-workspace-block .blocklyActiveFocus > .blocklyPath {
+  stroke-opacity: 0 !important;
 }

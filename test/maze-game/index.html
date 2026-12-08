@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
     <title>Maze</title>
     <link rel="stylesheet" href="maze.css">
   </head>
@@ -10,29 +11,37 @@
   <div id="page-scale-wrapper">
     <div id="leftPadding" class="screen-padding left-padding"></div>
     <div class="main-content-wrapper">
-    <header>
+    <header role="region" aria-label="Header" data-scan-region="header">
       <div class="zoom-controls" aria-label="Page zoom" data-msg-aria-label="MAZE_ZOOM_PANEL">
-        <button id="zoomOutBtn" class="icon-button" title="Zoom out" aria-label="Zoom out" data-msg-title="MAZE_ZOOM_OUT" data-msg-aria-label="MAZE_ZOOM_OUT">−</button>
+        <button id="zoomOutBtn" class="icon-button" title="Zoom out" aria-label="Zoom out" data-msg-title="MAZE_ZOOM_OUT" data-msg-aria-label="MAZE_ZOOM_OUT" data-scan-item>−</button>
         <span id="zoomLabel" class="zoom-label">100%</span>
-        <button id="zoomInBtn" class="icon-button" title="Zoom in" aria-label="Zoom in" data-msg-title="MAZE_ZOOM_IN" data-msg-aria-label="MAZE_ZOOM_IN">+</button>
+        <button id="zoomInBtn" class="icon-button" title="Zoom in" aria-label="Zoom in" data-msg-title="MAZE_ZOOM_IN" data-msg-aria-label="MAZE_ZOOM_IN" data-scan-item>+</button>
       </div>
       <h1 data-msg="MAZE_TITLE">Maze</h1>
       <div class="header-center">
         <span id="modeLabel" class="mode-label" data-msg="MAZE_MODE_CODING">Coding</span>
       </div>
       <div class="header-selectors">
-        <button id="modeToggle" class="mode-toggle coding" aria-label="Toggle execution mode" data-msg-aria-label="MAZE_MODE_TOGGLE">
+        <button id="modeToggle" class="mode-toggle coding" aria-label="Toggle execution mode" data-msg-aria-label="MAZE_MODE_TOGGLE" data-scan-item>
           <span id="modeAction" class="mode-action" data-msg="MAZE_SWITCH_TO_PRACTICE">Switch to Practice</span>
         </button>
-        <div class="selector-group">
-          <button id="pegmanButton"><img src="assets/pegman.png"><span>▼</span></button>
+        <div class="selector-group grid-mode-only">
+          <select id="themeSelect" data-scan-item data-scan-dropdown-source="theme" aria-label="Appearance">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="hc">High contrast</option>
+          </select>
         </div>
-        <button id="muteButton" class="mute-button" aria-label="Mute sound" aria-pressed="false" data-msg-aria-label="MAZE_MUTE">
+        <div class="selector-group">
+          <button id="pegmanButton" data-scan-item data-scan-dropdown-source="character"><img src="assets/pegman.png"><span>▼</span></button>
+        </div>
+        <button id="muteButton" class="mute-button" aria-label="Mute sound" aria-pressed="false" data-msg-aria-label="MAZE_MUTE" data-scan-item>
           <span class="mute-icon sound-on">&#128266;</span>
           <span class="mute-icon sound-off">&#128263;</span>
         </button>
         <div class="selector-group">
-          <select id="languageSelect">
+          <select id="languageSelect" data-scan-item data-scan-dropdown-source="language" aria-label="Language">
             <option value="en">English</option>
             <option value="fr">Français</option>
             <option value="es">Español</option>
@@ -41,15 +50,15 @@
       </div>
     </header>
 
-    <div id="instructionBar">
+    <div id="instructionBar" role="region" aria-label="Instructions" data-scan-region="instruction-bar">
       <div class="instruction-content"><span id="levelInstruction"></span><span id="contextualHint"></span></div>
       <div class="stage-selector" id="stageSelector">
         <label for="stageDropdown" id="stageLabel">Stage:</label>
-        <select id="stageDropdown" aria-label="Select stage" data-msg-aria-label="MAZE_STAGE_SELECT">
+        <select id="stageDropdown" data-scan-item data-scan-dropdown-source="stage" aria-label="Select stage" data-msg-aria-label="MAZE_STAGE_SELECT">
           <!-- Options populated dynamically by JavaScript -->
         </select>
       </div>
-      <button id="infoBtn" class="info-btn" aria-label="Show keyboard shortcuts" data-msg-aria-label="MAZE_SHOW_SHORTCUTS">?</button>
+      <button id="settingsBtn" class="settings-btn" aria-label="Open settings" title="Settings" data-msg-aria-label="MAZE_SETTINGS" data-msg-title="MAZE_SETTINGS" data-scan-item>&#9881;</button>
     </div>
 
     <div class="container">
@@ -60,26 +69,26 @@
           <span class="flyout-paginate-icon-down" aria-hidden="true">&#x2304;</span>
           <span class="flyout-paginate-icon-top" aria-hidden="true" hidden>&#x2303;</span>
         </button>
-        <div class="workspace-btns">
-          <button id="deleteBlockBtn" class="clear-workspace-btn" data-msg="MAZE_DELETE_BLOCK">Delete block</button>
-          <button id="clearWorkspaceBtn" class="clear-workspace-btn" data-msg="MAZE_CLEAR_WORKSPACE">Delete all</button>
+        <div class="workspace-btns" data-scan-region="workspace-actions">
+          <button id="deleteBlockBtn" class="clear-workspace-btn" data-msg="MAZE_DELETE_BLOCK" data-scan-item>Delete block</button>
+          <button id="clearWorkspaceBtn" class="clear-workspace-btn" data-msg="MAZE_CLEAR_WORKSPACE" data-scan-item>Delete all</button>
         </div>
 
         <!-- Immediate Mode Panel (for levels 1-2) -->
-        <div id="immediateModePanel" class="immediate-mode-panel hidden">
+        <div id="immediateModePanel" class="immediate-mode-panel hidden" role="region" aria-label="Practice controls" data-scan-region="practice-controls">
           <div class="immediate-hint"><span id="immediateHint"></span><img id="immediateMarker" class="immediate-marker" alt="goal" /></div>
           <div class="command-buttons">
-            <button id="cmdForward" class="command-btn" aria-label="Move Forward" data-msg-aria-label="MAZE_PRACTICE_FORWARD">
+            <button id="cmdForward" class="command-btn" aria-label="Move Forward" data-msg-aria-label="MAZE_PRACTICE_FORWARD" data-scan-item>
               <span class="cmd-label" data-msg="MAZE_PRACTICE_FORWARD">Move Forward</span>
-              <img class="cmd-icon" src="assets/steps.svg" alt="" width="24" height="24">
+              <span class="cmd-icon cmd-icon-steps" aria-hidden="true"></span>
             </button>
-            <button id="cmdTurnLeft" class="command-btn" aria-label="Turn Left" data-msg-aria-label="MAZE_PRACTICE_TURN_LEFT">
+            <button id="cmdTurnLeft" class="command-btn" aria-label="Turn Left" data-msg-aria-label="MAZE_PRACTICE_TURN_LEFT" data-scan-item>
               <span class="cmd-label" data-msg="MAZE_PRACTICE_TURN_LEFT">Turn Left</span>
-              <img class="cmd-icon" src="assets/turn_left.svg" alt="" width="24" height="24">
+              <span class="cmd-icon cmd-icon-turn-left" aria-hidden="true"></span>
             </button>
-            <button id="cmdTurnRight" class="command-btn" aria-label="Turn Right" data-msg-aria-label="MAZE_PRACTICE_TURN_RIGHT">
+            <button id="cmdTurnRight" class="command-btn" aria-label="Turn Right" data-msg-aria-label="MAZE_PRACTICE_TURN_RIGHT" data-scan-item>
               <span class="cmd-label" data-msg="MAZE_PRACTICE_TURN_RIGHT">Turn Right</span>
-              <img class="cmd-icon" src="assets/turn_right.svg" alt="" width="24" height="24">
+              <span class="cmd-icon cmd-icon-turn-right" aria-hidden="true"></span>
             </button>
           </div>
           <div class="immediate-keyboard-hint">
@@ -91,15 +100,11 @@
         </div>
       </div>
 
-      <button id="sidebarToggle" class="sidebar-toggle" aria-label="Toggle maze panel" data-msg-aria-label="MAZE_TOGGLE_PANEL">
-        <span class="toggle-icon">›</span>
-      </button>
-
-      <div class="game-container">
+      <div class="game-container" role="region" aria-label="Maze actions" data-scan-region="maze-actions">
         <div class="level-selector">
-          <button id="prevLevel" data-msg="MAZE_PREV_LEVEL">&lt; Back</button>
-          <span id="levelDisplay"></span>
-          <button id="nextLevel" data-msg="MAZE_NEXT_LEVEL">Next &gt;</button>
+          <button id="prevLevel" data-msg="MAZE_PREV_LEVEL" data-scan-item>&lt; Back</button>
+          <span id="levelDisplay">Level 1</span>
+          <button id="nextLevel" data-msg="MAZE_NEXT_LEVEL" data-scan-item>Next &gt;</button>
         </div>
 
         <!-- Grid Mode Level Label (shown above maze in Grid mode) -->
@@ -131,11 +136,10 @@
         </div>
 
         <div class="game-controls">
-          <button id="runButton" data-msg="MAZE_RUN_PROGRAM">Run Program</button>
-          <button id="ghostRunButton" class="hidden" data-msg="MAZE_GHOST_RUN_BUTTON">Ghost Run</button>
-          <button id="resetButton" data-msg="MAZE_RESET_PROGRAM">Reset</button>
-          <!-- Dance Party stop button: visible only while a dance program is running. -->
-          <button id="danceStopButton" class="hidden" data-msg="MAZE_DANCE_STOP">Stop</button>
+          <button id="runButton" data-msg="MAZE_RUN_PROGRAM" data-scan-item>Run Program</button>
+          <button id="ghostRunButton" class="hidden" data-msg="MAZE_GHOST_RUN_BUTTON" data-scan-item>Ghost Run</button>
+          <button id="resetButton" data-msg="MAZE_RESET_PROGRAM" data-scan-item>Reset</button>
+          <button id="danceStopButton" class="hidden" data-msg="MAZE_DANCE_STOP" data-scan-item>Stop</button>
           <div id="capacityBubble" class="hidden"></div>
         </div>
       </div>
@@ -158,16 +162,16 @@
     <div id="hintDialog"><button class="close-btn">&times;</button><span id="hintText"></span></div>
 
     <!-- Result Modal (replaces alert boxes) -->
-    <dialog id="resultModal" class="result-modal" aria-labelledby="resultModalTitle">
+    <dialog id="resultModal" class="result-modal" aria-labelledby="resultModalTitle" data-scan-region="result-modal">
       <h2 id="resultModalTitle" class="result-modal-title"></h2>
       <p id="resultModalMessage" class="result-modal-message"></p>
       <p id="resultModalMessage2" class="result-modal-message"></p>
       <div class="result-modal-buttons">
-        <button id="resultModalCancel" class="result-modal-cancel" hidden>
+        <button id="resultModalCancel" class="result-modal-cancel" hidden data-scan-item>
           <span class="cancel-text" data-msg="MAZE_CANCEL">Cancel</span>
           <span class="cancel-hint" data-msg="MAZE_KEY_ESC">[Esc]</span>
         </button>
-        <button id="resultModalOk" class="result-modal-ok">
+        <button id="resultModalOk" class="result-modal-ok" data-scan-item>
           <span class="ok-text" data-msg="MAZE_OK">OK</span>
           <span class="ok-hint" data-msg="MAZE_KEY_ENTER">[Enter]</span>
           <span class="ok-progress"></span>
@@ -176,31 +180,31 @@
     </dialog>
 
     <!-- Practice Mode Graduation Modal -->
-    <dialog id="graduationModal" class="result-modal success" aria-labelledby="graduationModalTitle">
+    <dialog id="graduationModal" class="result-modal success" aria-labelledby="graduationModalTitle" data-scan-region="graduation-modal">
       <h2 id="graduationModalTitle" class="result-modal-title"></h2>
       <p id="graduationModalMessage" class="result-modal-message"></p>
       <div class="result-modal-buttons graduation-buttons">
-        <button id="graduationTryCoding" class="result-modal-ok graduation-primary"></button>
-        <button id="graduationStay" class="result-modal-ok graduation-secondary"></button>
+        <button id="graduationTryCoding" class="result-modal-ok graduation-primary" data-scan-item></button>
+        <button id="graduationStay" class="result-modal-ok graduation-secondary" data-scan-item></button>
       </div>
     </dialog>
 
     <!-- Confirmation Modal (for delete confirmation, etc.) -->
-    <dialog id="confirmationModal" class="result-modal" aria-labelledby="confirmationModalTitle">
+    <dialog id="confirmationModal" class="result-modal" aria-labelledby="confirmationModalTitle" data-scan-region="confirmation-modal">
       <h2 id="confirmationModalTitle" class="result-modal-title"></h2>
       <p id="confirmationModalMessage" class="result-modal-message"></p>
       <div class="result-modal-buttons">
-        <button id="confirmationModalCancel" class="result-modal-cancel" data-msg="MAZE_CANCEL">Cancel</button>
-        <button id="confirmationModalConfirm" class="result-modal-ok" data-msg="MAZE_CONFIRM">Confirm</button>
+        <button id="confirmationModalCancel" class="result-modal-cancel" data-msg="MAZE_CANCEL" data-scan-item>Cancel</button>
+        <button id="confirmationModalConfirm" class="result-modal-ok" data-msg="MAZE_CONFIRM" data-scan-item>Confirm</button>
       </div>
     </dialog>
 
     <!-- Stage Intro Modal -->
-    <dialog id="stageIntroModal" class="result-modal stage-intro" aria-labelledby="stageIntroName">
+    <dialog id="stageIntroModal" class="result-modal stage-intro" aria-labelledby="stageIntroName" data-scan-region="stage-intro-modal">
       <h2 id="stageIntroName" class="result-modal-title stage-intro-name"></h2>
       <p id="stageIntroConcept" class="result-modal-message"></p>
       <div class="result-modal-buttons">
-        <button id="stageIntroOk" class="result-modal-ok">
+        <button id="stageIntroOk" class="result-modal-ok" data-scan-item>
           <span class="ok-text" data-msg="MAZE_LETS_GO">Let's Go!</span>
           <span class="ok-hint" data-msg="MAZE_KEY_ENTER">[Enter]</span>
         </button>
@@ -208,7 +212,8 @@
     </dialog>
 
     <!-- Grid Coding Intro Modal -->
-    <dialog id="gridCodingIntroModal" class="result-modal stage-intro" aria-labelledby="gridCodingIntroTitle">
+    <!-- data-no-scan: grid mode is not a switch-scan target; dialog is text-only. -->
+    <dialog id="gridCodingIntroModal" class="result-modal stage-intro" aria-labelledby="gridCodingIntroTitle" data-no-scan>
       <h2 id="gridCodingIntroTitle" class="result-modal-title stage-intro-name"></h2>
       <p id="gridCodingIntroLine1" class="result-modal-message"></p>
       <p id="gridCodingIntroLine2" class="result-modal-message"></p>
@@ -216,54 +221,266 @@
     </dialog>
 
     <!-- Grid Practice Intro Modal -->
-    <dialog id="gridPracticeIntroModal" class="result-modal stage-intro" aria-labelledby="gridPracticeIntroTitle">
+    <!-- data-no-scan: grid mode is not a switch-scan target; dialog is text-only. -->
+    <dialog id="gridPracticeIntroModal" class="result-modal stage-intro" aria-labelledby="gridPracticeIntroTitle" data-no-scan>
       <h2 id="gridPracticeIntroTitle" class="result-modal-title stage-intro-name"></h2>
       <p id="gridPracticeIntroLine1" class="result-modal-message"></p>
       <p id="gridPracticeIntroLine2" class="result-modal-message"></p>
       <p id="gridPracticeIntroLine3" class="result-modal-message"></p>
     </dialog>
 
-    <!-- Shortcuts Info Modal -->
-    <dialog id="shortcutsModal" class="result-modal shortcuts-modal" aria-labelledby="shortcutsModalTitle">
-      <h2 id="shortcutsModalTitle" class="result-modal-title" data-msg="MAZE_SHORTCUTS_TITLE">Keyboard Shortcuts</h2>
-      <div class="shortcuts-list">
-        <div class="shortcut-item"><kbd>R</kbd> <span data-msg="MAZE_SHORTCUT_RUN">Run program</span></div>
-        <div class="shortcut-item"><kbd>Shift</kbd>+<kbd>R</kbd> <span data-msg="MAZE_SHORTCUT_RESET">Reset maze position</span></div>
-        <div class="shortcut-item"><kbd>[</kbd> <kbd>]</kbd> <span data-msg="MAZE_SHORTCUT_CHANGE_LEVELS">Change levels</span></div>
-        <div class="shortcut-item"><kbd>H</kbd> <span data-msg="MAZE_SHORTCUT_TOGGLE_INSTRUCTIONS">Toggle instructions</span></div>
-        <div class="shortcut-item"><kbd>,</kbd> <kbd>.</kbd> <span data-msg="MAZE_SHORTCUT_CHANGE_CHARACTER">Change character</span></div>
-        <div class="shortcut-item"><kbd>L</kbd> <span data-msg="MAZE_SHORTCUT_CHANGE_LANGUAGE">Change language</span></div>
-        <div class="shortcut-item"><kbd>Shift</kbd>+<kbd>M</kbd> <span data-msg="MAZE_SHORTCUT_MUTE">Mute/unmute</span></div>
-      </div>
-      <div class="settings-section">
-        <h3 class="settings-heading" data-msg="MAZE_SETTINGS">Settings</h3>
-        <div class="settings-group">
-          <div class="setting-row">
-            <label for="blockMovementSelect" data-msg="MAZE_SETTING_BLOCK_MOVEMENT">Rearrange blocks using</label>
-            <select id="blockMovementSelect">
-              <option value="both" data-msg="MAZE_BLOCK_MOVEMENT_BOTH">Drag or click</option>
-              <option value="click-to-move" data-msg="MAZE_BLOCK_MOVEMENT_CLICK">Click-to-move</option>
-              <option value="drag" data-msg="MAZE_BLOCK_MOVEMENT_DRAG">Drag</option>
-            </select>
+    <!-- Unified Settings Modal.
+         Opened from the instruction-bar settings cog (#settingsBtn).
+         Left column holds a 3-chip segmented mode selector (Pointer /
+         Switches / Grid 3) and the panel for the active mode; right
+         column holds Appearance (theme) + a keyboard-nav reference
+         disclosure. Delete-data + Close sit in the footer.
+
+         data-scan-region="settings-modal" so the SwitchScanController
+         can push a sub-scan frame over the modal while it's open.
+         Scan discovery skips items with `offsetParent === null`, so
+         hidden mode-panels (display:none via .mode-panel.hidden)
+         contribute nothing to the scan. -->
+    <dialog id="shortcutsModal" class="result-modal shortcuts-modal" aria-labelledby="shortcutsModalTitle" data-scan-region="settings-modal">
+      <!-- Placed before the title so Tab wrap + switch-scan reach it first. -->
+      <button type="button" id="shortcutsModalCloseX" class="modal-close-x"
+              aria-label="Close" data-msg-aria-label="MAZE_CLOSE" data-scan-item>
+        <span aria-hidden="true">&times;</span>
+      </button>
+      <h2 id="shortcutsModalTitle" class="result-modal-title" data-msg="MAZE_SETTINGS">Settings</h2>
+
+      <div class="settings-columns">
+        <section class="settings-col settings-col-main" id="switchAccessSection">
+          <h3 class="settings-heading">How you'll use this app</h3>
+
+          <!-- Pointer / Switches are the two committable modes and share
+               aria-pressed semantics. Grid 3 is a sibling affordance that
+               reveals install guidance without changing switch state;
+               styled distinctly so it reads as "an alternative route",
+               not a third mutually-exclusive choice. -->
+          <div class="mode-selector">
+            <div class="mode-selector-primary" role="group" aria-label="Access method">
+              <button type="button" class="mode-chip" id="modePointer" data-mode="pointer" aria-pressed="true" data-scan-item>
+                Pointer / Touch
+              </button>
+              <button type="button" class="mode-chip" id="modeSwitches" data-mode="switches" aria-pressed="false" data-scan-item>
+                Switches
+              </button>
+            </div>
+            <a class="mode-chip mode-chip--alt" id="modeGrid3" href="https://kmcnaught.co.uk/block-coding/new-curriculum" target="_blank" rel="noopener" data-scan-item>
+              Grid 3 <span class="mode-chip-arrow" aria-hidden="true">↗</span>
+            </a>
           </div>
-          <div class="setting-row" id="highlightSizeRow">
-            <label for="highlightSizeSelect" data-msg="MAZE_SETTING_HIGHLIGHT_SIZE">Connection highlight size</label>
-            <select id="highlightSizeSelect">
-              <option value="minimal" data-msg="MAZE_HIGHLIGHT_MINIMAL">Minimal</option>
-              <option value="medium" data-msg="MAZE_HIGHLIGHT_MEDIUM">Medium</option>
-              <option value="large" data-msg="MAZE_HIGHLIGHT_LARGE">Large</option>
-            </select>
+
+          <!-- Hidden checkbox — retained so the existing applyEnabled /
+               touch-mode flow in index.ts keeps a canonical boolean to read
+               and write. Driven programmatically from the mode chips. -->
+          <input id="switchAccessCheckbox" type="checkbox" class="visually-hidden" aria-hidden="true" tabindex="-1">
+
+          <!-- Pointer / Touch panel. -->
+          <div class="mode-panel" id="pointerPanel">
+            <p class="mode-info">Any pointer + left-click works, or touch control on a tablet.</p>
+            <p class="mode-info">Use a mouse, joystick cursor, head mouse, eye gaze or any other assistive tech to control a cursor. Everything can be done with single left clicks only.</p>
+            <p class="mode-info">Some users prefer to drag blocks; if that’s difficult you can click twice to move.</p>
+            <fieldset class="block-movement-group" id="blockMovementGroup">
+              <legend data-msg="MAZE_SETTING_BLOCK_MOVEMENT">Rearrange blocks using</legend>
+
+              <label class="block-movement-option" data-scan-item>
+                <input type="radio" name="blockMovement" value="drag">
+                <span class="bm-illustration bm-illustration--drag" aria-hidden="true">
+                  <svg class="bm-cursor bm-cursor--grab" viewBox="0 0 24 24">
+                    <path d="M7 14 V11 a1.5 1.5 0 0 1 3 0 v-1.5 a1.5 1.5 0 0 1 3 0 V9 a1.5 1.5 0 0 1 3 0 v1 a1.5 1.5 0 0 1 3 0 v6 a5 5 0 0 1 -5 5 h-2 a5 5 0 0 1 -5 -5 Z"
+                          fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+                  </svg>
+                </span>
+                <span class="bm-copy">
+                  <span class="bm-label" data-msg="MAZE_BLOCK_MOVEMENT_DRAG">Drag</span>
+                  <span class="bm-desc">Use touch or your cursor to drag blocks to rearrange the code. Requires mouse to be held down or latched.</span>
+                </span>
+              </label>
+
+              <label class="block-movement-option" data-scan-item>
+                <input type="radio" name="blockMovement" value="click-to-move">
+                <span class="bm-illustration bm-illustration--click" aria-hidden="true">
+                  <svg class="bm-cursor bm-cursor--pointer" viewBox="0 0 24 24">
+                    <polygon points="4,2 4,19 8.5,15.5 11.5,21.5 13.5,20.5 10.5,14.5 16,14.5"
+                             fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/>
+                  </svg>
+                </span>
+                <span class="bm-copy">
+                  <span class="bm-label" data-msg="MAZE_BLOCK_MOVEMENT_CLICK">Click</span>
+                  <span class="bm-desc">Click a focused block to enter move mode, then click where to put it.</span>
+                </span>
+              </label>
+
+              <label class="block-movement-option" data-scan-item>
+                <input type="radio" name="blockMovement" value="both" checked>
+                <span class="bm-illustration bm-illustration--both" aria-hidden="true">
+                  <svg class="bm-both-icon bm-both-icon--grab" viewBox="0 0 24 24">
+                    <path d="M7 14 V11 a1.5 1.5 0 0 1 3 0 v-1.5 a1.5 1.5 0 0 1 3 0 V9 a1.5 1.5 0 0 1 3 0 v1 a1.5 1.5 0 0 1 3 0 v6 a5 5 0 0 1 -5 5 h-2 a5 5 0 0 1 -5 -5 Z"
+                          fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+                  </svg>
+                  <svg class="bm-both-icon bm-both-icon--pointer" viewBox="0 0 24 24">
+                    <polygon points="4,2 4,19 8.5,15.5 11.5,21.5 13.5,20.5 10.5,14.5 16,14.5"
+                             fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/>
+                  </svg>
+                </span>
+                <span class="bm-copy">
+                  <span class="bm-label" data-msg="MAZE_BLOCK_MOVEMENT_BOTH">Both</span>
+                  <span class="bm-desc">Drag or click-to-move both work. Most flexible, but can lead to unintended moves. Switch to a single mode according to preference.</span>
+                </span>
+              </label>
+            </fieldset>
           </div>
-        </div>
+
+          <!-- Switches panel. Reuses the pre-existing #switchAccessPanel
+               ID so SwitchScanSettings.setPanelVisible() keeps working
+               unchanged. Audio feedback + input-method are hoisted into
+               top-matter so they stay visible in every switch config. -->
+          <div class="mode-panel switch-access-panel hidden" id="switchAccessPanel" aria-label="Switch scan settings controls">
+            <p class="mode-info">Switches mapped to keys on your keyboard.</p>
+
+            <div class="switch-settings-row">
+              <label class="switch-settings-toggle" data-scan-item>
+                <input id="audioFeedbackToggle" type="checkbox">
+                <span>Speak highlighted item</span>
+              </label>
+            </div>
+
+            <fieldset class="switch-settings-group" id="switchModeGroup">
+              <legend class="switch-settings-subheading">Scan mode</legend>
+              <label class="switch-settings-row" data-scan-item>
+                <input type="radio" name="switchScanMode" value="step" checked>
+                <span>2+ switch (step scan)</span>
+              </label>
+              <label class="switch-settings-row" data-scan-item>
+                <input type="radio" name="switchScanMode" value="auto">
+                <span>1 switch (auto scan)</span>
+              </label>
+            </fieldset>
+
+            <div class="switch-settings-group" id="switchAGroup">
+              <div class="switch-settings-row">
+                <label class="switch-settings-label" id="switchALabel">Switch A (Advance)</label>
+                <span id="switchACurrent" class="switch-settings-current">Space</span>
+                <button id="switchACaptureBtn" type="button" class="switch-settings-capture" data-scan-item disabled>
+                  Click to capture
+                </button>
+              </div>
+            </div>
+
+            <div class="switch-settings-group" id="switchBGroup">
+              <div class="switch-settings-row">
+                <label class="switch-settings-label">Switch B (Select)</label>
+                <span id="switchBCurrent" class="switch-settings-current">Enter</span>
+                <button id="switchBCaptureBtn" type="button" class="switch-settings-capture" data-scan-item disabled>
+                  Click to capture
+                </button>
+              </div>
+            </div>
+
+            <div class="switch-settings-group" id="switchCGroup">
+              <div class="switch-settings-row">
+                <label class="switch-settings-label">Switch C (Back, optional)</label>
+                <span id="switchCCurrent" class="switch-settings-current">Esc</span>
+                <button id="switchCCaptureBtn" type="button" class="switch-settings-capture" data-scan-item disabled>
+                  Click to capture
+                </button>
+                <button id="switchCClearBtn" type="button" class="switch-settings-clear" data-scan-item disabled>
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div class="switch-settings-group" id="scanSpeedGroup">
+              <div class="switch-settings-row">
+                <label class="switch-settings-label" for="scanSpeedSlider">Scan speed</label>
+                <input id="scanSpeedSlider" type="range" min="500" max="4000" step="100" value="1500" data-scan-item>
+                <span id="scanSpeedValue" class="switch-settings-current">1500 ms</span>
+              </div>
+            </div>
+
+            <div class="switch-settings-group" id="scanBonusGroup">
+              <div class="switch-settings-row">
+                <label class="switch-settings-label" for="scanBonusSlider">Settle time</label>
+                <input id="scanBonusSlider" type="range" min="0" max="100" step="10" value="20" data-scan-item>
+                <span id="scanBonusValue" class="switch-settings-current">20%</span>
+              </div>
+              <p class="switch-settings-info">Extra time on the first slot after a Select, so you can catch it without re-scanning. 0% = no extra; higher = longer first pause.</p>
+            </div>
+
+            <details class="experimental-section">
+              <summary class="experimental-summary" data-scan-item>Experimental: Touch gestures (beta)</summary>
+              <p class="switch-settings-info">Drive scan from swipe + tap gestures on a tablet instead of switch keys. Takes effect after a page refresh. Some edges are still rough.</p>
+              <div class="switch-settings-row">
+                <label class="switch-settings-toggle" data-scan-item>
+                  <input id="switchInputModeToggle" type="checkbox">
+                  <span>Use touch gestures instead</span>
+                </label>
+              </div>
+              <div class="switch-settings-group hidden" id="touchSettingsGroup">
+                <div class="switch-settings-row">
+                  <label for="touchSwipeAdvance" class="switch-settings-label">Swipe for Advance</label>
+                  <select id="touchSwipeAdvance" data-scan-item>
+                    <option value="left">Swipe left</option>
+                    <option value="right">Swipe right</option>
+                  </select>
+                </div>
+                <div class="switch-settings-row">
+                  <span class="switch-settings-label">Select</span>
+                  <span>Tap</span>
+                </div>
+                <div class="switch-settings-row">
+                  <button type="button" id="touchExitBtn" class="touch-exit-btn" data-scan-item>
+                    Back to keyboard switches
+                  </button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+        </section>
+
+        <section class="settings-col settings-col-side">
+          <fieldset class="settings-group appearance-group" id="appearanceGroup">
+            <legend class="settings-heading">Appearance</legend>
+            <label class="setting-row" data-scan-item>
+              <input type="radio" name="theme" value="system" checked>
+              <span>System (follow OS)</span>
+            </label>
+            <label class="setting-row" data-scan-item>
+              <input type="radio" name="theme" value="light">
+              <span>Light</span>
+            </label>
+            <label class="setting-row" data-scan-item>
+              <input type="radio" name="theme" value="dark">
+              <span>Dark</span>
+            </label>
+            <label class="setting-row" data-scan-item>
+              <input type="radio" name="theme" value="hc">
+              <span>High contrast</span>
+            </label>
+          </fieldset>
+
+          <details class="shortcuts-disclosure">
+            <summary class="shortcuts-disclosure-summary" data-scan-item>Keyboard navigation reference</summary>
+            <div class="shortcuts-list">
+              <div class="shortcut-item"><kbd>R</kbd> <span data-msg="MAZE_SHORTCUT_RUN">Run program</span></div>
+              <div class="shortcut-item"><kbd>Shift</kbd>+<kbd>R</kbd> <span data-msg="MAZE_SHORTCUT_RESET">Reset maze position</span></div>
+              <div class="shortcut-item"><kbd>[</kbd> <kbd>]</kbd> <span data-msg="MAZE_SHORTCUT_CHANGE_LEVELS">Change levels</span></div>
+              <div class="shortcut-item"><kbd>H</kbd> <span data-msg="MAZE_SHORTCUT_TOGGLE_INSTRUCTIONS">Toggle instructions</span></div>
+              <div class="shortcut-item"><kbd>,</kbd> <kbd>.</kbd> <span data-msg="MAZE_SHORTCUT_CHANGE_CHARACTER">Change character</span></div>
+              <div class="shortcut-item"><kbd>L</kbd> <span data-msg="MAZE_SHORTCUT_CHANGE_LANGUAGE">Change language</span></div>
+              <div class="shortcut-item"><kbd>Shift</kbd>+<kbd>M</kbd> <span data-msg="MAZE_SHORTCUT_MUTE">Mute/unmute</span></div>
+            </div>
+          </details>
+        </section>
       </div>
+
       <div class="result-modal-buttons">
-        <button id="deleteUserDataBtn" class="result-modal-cancel delete-data-btn" data-msg="MAZE_DELETE_ALL_DATA">Delete all saved data</button>
-        <button id="shortcutsModalClose" class="result-modal-ok">
-          <span class="ok-text" data-msg="MAZE_CLOSE">Close</span>
-          <span class="ok-hint" data-msg="MAZE_KEY_ESC">[Esc]</span>
-        </button>
+        <button id="deleteUserDataBtn" class="result-modal-cancel delete-data-btn" data-msg="MAZE_DELETE_ALL_DATA" data-scan-item>Delete all saved data</button>
+        <a href="https://kmcnaught.co.uk/block-coding/new-curriculum" target="_blank" rel="noopener" class="about-link" data-msg="MAZE_ABOUT">About</a>
       </div>
-      <a href="https://kmcnaught.co.uk/block-coding/new-curriculum" target="_blank" rel="noopener" class="about-link" data-msg="MAZE_ABOUT">About</a>
     </dialog>
 
     <!-- Build SHA label -->

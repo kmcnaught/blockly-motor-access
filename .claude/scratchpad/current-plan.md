@@ -1,233 +1,164 @@
-# Maze Game Level Progression Restructuring
+# Plan: Settings modal — close button, Grid 3 restyle, movement radios
 
-## Motivation & Goals
+## Context
 
-### Target Audience
-This maze game serves users of assistive technology, specifically:
-- **Mouse-only users**: Using joystick, eye gaze, or other pointing devices
-- **Keyboard-only users**: Using intermediate interfaces (Grid3 AAC software) to issue keyboard commands via eye gaze or switch input
+Three distinct but related improvements to the Settings modal (unified via `#shortcutsModal` in `test/maze-game/index.html` + behaviour in `test/maze-game/index.ts` ~lines 3570–3670 + styles in `test/maze-game/maze.css` ~lines 1298–1771).
 
-### The Problem
-The current level structure has several issues:
+**User's reported concerns (session 2026-10-23):**
 
-1. **Insufficient practice per concept**: Currently only 2 levels for sequencing, which doesn't give enough time to master before introducing new concepts.
+1. **No top-right close button.** Only the footer "Close [Esc]" exists. Switch/keyboard users have to Tab/scan through every control before they can bail — adding an `×` first in order gives a fast escape path. Keep the footer Close (preserves `[Esc]` hint for keyboard discovery); the top-right `×` is redundant-by-design.
 
-2. **Loop concept ordering**: We jump straight to "repeat until goal" which is abstract and hard to reason about. "Repeat X times" (bounded loops) are easier to understand first.
+2. **Grid 3 chip feels wrong as a "mode" choice.** The three-chip segmented control implies mutual exclusion, but Grid 3 is informational — clicking it doesn't commit anything. User's instruction: keep Grid 3 **on the same line as the other two**, but style it **obviously differently** so it reads as *"a valid alternative"* (another way to drive the app) rather than *"a mutually exclusive option you can choose here"*. So: Pointer / Switches remain a 2-way toggle; Grid 3 becomes a secondary "learn-more" affordance that lives alongside them but doesn't participate in `aria-pressed` state.
 
-3. **Conditional complexity**: "If path to right" requires understanding what the character can "see", which is abstract. Colored squares ("if on RED square, turn left") provide a more concrete, visual condition.
+3. **"Drag or click" dropdown is opaque.** User suggested radios with illustrations: Drag / Click (show connections highlighted) / Both. We don't have screenshot assets yet, so this step lays out the radio structure with image placeholder slots; real art drops in later.
 
-4. **Grid mode limitations**: Grid mode (used within Grid3) only supports sequential blocks since users don't manipulate blocks directly. Currently only 2 valid levels exist for grid coding mode.
+**Scope**:
+- `test/maze-game/index.html` — modal markup
+- `test/maze-game/maze.css` — new/altered styles
+- `test/maze-game/index.ts` — close handler wiring, Grid 3 chip behaviour change, select-to-radio handler change
+- `test/maze-game/messages.ts` — new i18n tokens for close aria-label, option descriptions
 
-### Goals
+**Out of scope**:
+- Producing the illustration assets themselves (placeholders only)
+- Changing the hidden `switchAccessCheckbox` contract — it stays the single source of truth for pointer-vs-switches state
+- Touching other dialogs' close patterns
 
-1. **Better mastery opportunities**: At least 3 levels per concept to practice before progression.
-
-2. **Scaffolded learning**: Progress from concrete to abstract concepts:
-   - Bounded loops before unbounded loops
-   - Colored square conditions before path detection conditions
-
-3. **Grid mode support**: Ensure enough sequencing-only levels for grid mode users to practice.
-
-4. **QoL for assistive tech**: Simple UI, clear stage progression, concept introduction dialogs to orient users.
-
----
-
-## Design Decisions
-
-### Concept Progression (6 Stages)
-
-| Stage | Concept | Why This Order |
-|-------|---------|----------------|
-| 1 | Sequencing | Foundation - forward, left, right |
-| 2 | Repeat X Times | Bounded loops are easier to reason about |
-| 3 | Repeat Until | Unbounded loops, more abstract |
-| 4 | Colored Conditionals | Concrete/visual - "am I on red?" |
-| 5 | Path Conditionals | Abstract/sensing - "is there a path?" |
-| 6 | If-Else | Full decision-making |
-
-### UI Layout
-
-- **Stage dropdown**: In instructions header (next to 'info' button)
-- **Level display**: By the maze, shows "Level X/Y" within current stage
-- **Concept modal**: Shows when entering a new stage
-
-### New Blocks
-
-1. **maze_repeatTimes**: Dropdown (2,3,4,5)
-2. **maze_ifColor**: Checks if standing on RED or BLUE square
-
-### Colored Squares
-
-- New maze cell types: RED=4, BLUE=5
-- Walkable squares with color overlay
-
-### Mode Logic
-
-| Mode | Available Blocks | Accessible Stages |
-|------|-----------------|-------------------|
-| Practice | Sequential only | Stage 1 |
-| Grid | Sequential only | Stage 1 |
-| Coding | Full toolbox | All stages |
-
-The mode determines which stages are accessible. Stage selector is hidden in practice/grid modes.
+**Key files to read first**:
+- `test/maze-game/index.html:238-440` — modal markup
+- `test/maze-game/index.ts:3576-3648` — mode-selector wiring
+- `test/maze-game/index.ts:2535-2546` — block-movement handler
+- `test/maze-game/maze.css:1298-1771` — modal styles
 
 ---
 
-## Stage Structure
+## Step 1: Top-right `×` close button, first in scan/tab order
 
-| Stage | Concept | Levels | New Blocks | Grid/Practice |
-|-------|---------|--------|------------|---------------|
-| 1 | Sequencing | 6 | moveForward, turn | Yes |
-| 2 | Repeat X Times | 4 | + maze_repeatTimes | No |
-| 3 | Repeat Until | 4 | + maze_forever | No |
-| 4 | Colored Conditionals | 4 | + maze_ifColor | No |
-| 5 | Path Conditionals | 4 | + maze_if | No |
-| 6 | If-Else | 4 | + maze_ifElse | No |
+**Goal**: Add an `×` close button visually in the top-right of `#shortcutsModal`, positioned **first in DOM** (right after `<dialog>` open tag, before `<h2 id="shortcutsModalTitle">`), so it's the first Tab stop and the first switch-scan target when the modal opens.
 
-**Total: 26 coding levels** (up from 10)
+**Why first in order**: switch users can hit it immediately to bail without scanning the whole modal. Keyboard users can Tab once from `autofocus` → close. Footer Close `[Esc]` stays in place as discoverable keyboard affordance.
 
----
+**Implementation**:
 
-## New Blocks
+- **HTML** (`index.html`): add directly after `<dialog id="shortcutsModal" …>`:
+  ```html
+  <button type="button" id="shortcutsModalCloseX"
+          class="modal-close-x" aria-label="Close settings"
+          data-scan-item>&times;</button>
+  ```
+  Place BEFORE the `<h2>` title so DOM order = first.
 
-### maze_repeatTimes
-```
-repeat [2/3/4/5] times
-  [statement]
-```
-- Dropdown for count (simpler than typing)
-- Generates: `for (var i = 0; i < N; i++) { ... }`
+- **CSS** (`maze.css`): new `.modal-close-x` rule
+  - `position: absolute; top: 10px; right: 10px`
+  - `width/height: 32px`, square, rounded, no background by default
+  - Font-size large enough that × is visually ~20px
+  - `:hover`/`:focus-visible` → subtle surface tint, visible focus ring (2px outline, honours theme vars)
+  - High-contrast theme: use `--on-surface` for the × glyph and `--border` for focus ring
+  - Also add `padding-right: 44px` (or similar) to `.result-modal-title` within the shortcuts modal, so the title doesn't collide with the × on narrow viewports.
 
-### maze_ifColor
-```
-if on [RED/BLUE]
-  [statement]
-```
-- Dropdown for color
-- Generates: `if (isOnRed/isOnBlue()) { ... }`
+- **TS** (`index.ts`): wire a click handler on `#shortcutsModalCloseX` that calls the same close path the footer Close uses. Search for `shortcutsModalClose` in index.ts, add parallel handler for `shortcutsModalCloseX`.
 
----
+- **Focus management**: existing `focusSelector: '#shortcutsModalClose'` focuses the footer button on open. The × is reachable one Shift-Tab back or forward via Tab wrap. Switch-scan reaches it first naturally via DOM order. **Decision**: keep `focusSelector` on footer Close so the primary action stays obvious.
 
-## New Maze Cell Types
-
-Extend SquareType enum:
-```typescript
-enum SquareType {
-  WALL = 0,
-  OPEN = 1,
-  START = 2,
-  FINISH = 3,
-  RED = 4,    // New
-  BLUE = 5,   // New
-}
-```
-
-Colored squares are walkable and render with a semi-transparent color overlay.
+**Verification**:
+- Visually: modal still looks balanced with × in corner.
+- Tab order: Shift+Tab from focused footer close → ×. Enter closes.
+- Switch-scan: × appears as first scan target in the modal sub-scan frame.
+- Esc still closes (native dialog behaviour, unchanged).
 
 ---
 
-## UI Changes
+## Step 2: Grid 3 chip — "alternative" styling, not a mode
 
-### Stage Selector
-- Dropdown in the **instructions header** (next to 'info' button)
-- Auto-updates when progressing through levels
-- Can skip to any stage (for users who want to jump ahead)
+**Goal**: Grid 3 chip stays on the same row as Pointer / Switches, but is restyled to read as a **secondary affordance** (external info) rather than a third option in a mutual-exclusion group. Pointer / Switches retain `aria-pressed` radio-like semantics between them; Grid 3 is a plain toggle button that reveals its info panel without affecting the pointer/switches selection.
 
-### Level Display
-- Level numbers stay **by the maze** (current location)
-- Shows level within current stage (e.g., "Level 2/6")
-- Back/Next buttons navigate within and across stages
+**Why**: user explicitly wants it readable as "a valid alternative, but not a mutually exclusive option you can choose here". The current implementation makes Grid 3 look like a committed mode when it isn't.
 
-### Concept Introduction Modal
-- Shows when entering a new stage (via dropdown or level progression)
-- Displays: stage name, concept description, preview of new blocks
+**Visual direction** (will refine in CSS):
+- Visual gap / separator before Grid 3 chip.
+- Grid 3 chip uses an outlined / transparent-background style instead of the solid chip look.
+- Prominent ↗ external arrow icon, link-blue accent text.
+- No "pressed/selected" fill colour even when its panel is open — maybe just an underline or subtle outline when active.
+- Smaller perceived weight than the two real mode chips.
+
+**Behavioural changes** (`index.ts:3611-3648`):
+- Remove `aria-pressed` on Grid 3 chip (change to a plain button + separate `aria-expanded` for the panel).
+- Grid 3 click: toggles visibility of `#grid3Panel` without hiding the active pointer/switches panel.
+- **Layout decision**: `#grid3Panel` becomes a sibling that sits BELOW the active mode panel. Expand/collapse inline card. Keeps the existing panel structure mostly intact, no "where did my settings go" surprise.
+- `syncModeUI()` narrows to `syncModeUI(mode: 'pointer' | 'switches')`. Grid 3 panel visibility managed by its own small handler.
+- Checkbox-change re-sync loop (~3638): drop the `grid3Active` guard — no longer meaningful.
+
+**Markup touches** (`index.html`):
+- Keep the three buttons on the same `.mode-selector` row but add a modifier class to the Grid 3 chip (e.g. `.mode-chip--alt`) so CSS can style it distinctly.
+- Grid 3 button: drop `aria-pressed`, add `aria-expanded="false"` + `aria-controls="grid3Panel"`.
+- `#grid3Panel` moves outside the `.mode-panels` group so it's not sharing a slot — becomes a sibling below the active mode panel.
+
+**Verification**:
+- Clicking Pointer → Switches: the two chips toggle as before. Grid 3 doesn't visually "deselect".
+- Clicking Grid 3: info panel appears below the active mode panel; pointer/switches state untouched.
+- Switch-scan: all three remain reachable but behave as "two toggle + one reveal".
+- Keyboard: Tab lands on each in turn; `aria-expanded` announces correctly on Grid 3.
 
 ---
 
-## Maze Data Structure
+## Step 3: Block-movement — radio group with image placeholder slots
 
-Unified maze array with stage metadata:
-```typescript
-interface MazeLevel {
-  maze: number[][];
-  stage: number;           // 1-6
-  maxBlocks: number;       // Infinity for unlimited
-}
+**Goal**: Replace the `<select id="blockMovementSelect">` with a radio-button fieldset. Each option has a label, an image placeholder slot (empty for now; dashed-border box with asset-TBD indicator), and a short description. Options reordered to Drag → Click → Both to match the user's suggested teaching order.
+
+**Markup** (replaces lines 275-282 of `index.html`):
+```html
+<fieldset class="block-movement-group">
+  <legend data-msg="MAZE_SETTING_BLOCK_MOVEMENT">Rearrange blocks using</legend>
+
+  <label class="block-movement-option" data-scan-item>
+    <input type="radio" name="blockMovement" value="drag">
+    <span class="bm-illustration" data-art="drag" aria-hidden="true"></span>
+    <span class="bm-label" data-msg="MAZE_BLOCK_MOVEMENT_DRAG">Drag</span>
+    <span class="bm-desc">Drag blocks to move them.</span>
+  </label>
+
+  <label class="block-movement-option" data-scan-item>
+    <input type="radio" name="blockMovement" value="click-to-move">
+    <span class="bm-illustration" data-art="click" aria-hidden="true"></span>
+    <span class="bm-label" data-msg="MAZE_BLOCK_MOVEMENT_CLICK">Click</span>
+    <span class="bm-desc">Click a block, then click where to drop it. Valid spots highlight.</span>
+  </label>
+
+  <label class="block-movement-option" data-scan-item>
+    <input type="radio" name="blockMovement" value="both" checked>
+    <span class="bm-illustration" data-art="both" aria-hidden="true"></span>
+    <span class="bm-label" data-msg="MAZE_BLOCK_MOVEMENT_BOTH">Both</span>
+    <span class="bm-desc">Drag, or click to move. Whichever's easier.</span>
+  </label>
+</fieldset>
 ```
 
-- Keep all current mazes (10 coding + 8 practice)
-- Add new mazes for expanded stages
-- Each maze tagged with its stage number
+**CSS**:
+- `.block-movement-group` — vertical stack, consistent spacing with surrounding settings
+- `.block-movement-option` — flex row (radio + illustration + label/desc stack), bordered card, clickable area the whole row, hover/focus state
+- `.bm-illustration` — fixed-size box (e.g. 72×48), dashed border, muted background, placeholder label visible ("Art TBD") until real asset lands. Switch to `background-image` when assets ready — the `data-art` attribute names which asset.
+- `.bm-label` — bold
+- `.bm-desc` — muted/smaller
+
+**TS** (`index.ts` ~2535-2546):
+Replace select-change handler with radio-change handler. Walk `input[name="blockMovement"]`, seed from localStorage, attach change listeners that mirror the previous handler's effects (`setClickToMoveEnabled`, `setMouseDragEnabled`, `setKeepBlockOnMouse`). Boot path (~lines 870-883) also needs updating if it still touches the select.
+
+**i18n** (`messages.ts`): existing `MAZE_BLOCK_MOVEMENT_DRAG` / `_CLICK` / `_BOTH` tokens exist with values "Drag" / "Click-to-move" / "Drag or click". For the radio labels we want shorter: "Drag" / "Click" / "Both". Options: update the token values, OR add new tokens `MAZE_BLOCK_MOVEMENT_*_SHORT`. **Decision**: update in-place (the old dropdown-style strings disappear with the dropdown). Descriptions are new — inline English for now, TODO comment to i18n later.
+
+Run `scripts/check-i18n.ts` after to confirm no broken references.
+
+**Verification**:
+- Switching option persists to localStorage, applies correct `setClickToMoveEnabled` / `setMouseDragEnabled` values.
+- Keyboard: Tab lands on radios, arrow keys cycle (native fieldset behaviour).
+- Switch-scan: each option reachable, Enter commits.
+- Visual: placeholders look like placeholders (not pretending to be real art); layout accommodates future image swap-in.
 
 ---
 
-## Implementation Steps
+## Verification across all three steps
 
-### Step 1: Data Structures
-- [ ] Create MazeLevel interface with maze, stage, maxBlocks
-- [ ] Consolidate MAZES + PRACTICE_MAZES into unified LEVELS array
-- [ ] Tag existing mazes with stage number (current practice + L1-2 = Stage 1)
-- [ ] Extend SquareType enum (RED=4, BLUE=5)
-- [ ] Add STAGES configuration array
-- [ ] Add new message keys (blocks, stages, concepts)
-
-### Step 2: New Blocks
-- [ ] Add maze_repeatTimes block definition + generator
-- [ ] Add maze_ifColor block definition + generator
-- [ ] Add interpreter APIs: isOnRed(), isOnBlue()
-
-### Step 3: Colored Tile Rendering
-- [ ] Update computeTileShapes for colored tiles
-- [ ] Add color overlay rendering in draw()
-- [ ] Ensure colored squares are walkable
-
-### Step 4: New Maze Layouts
-- [ ] Keep all 18 existing mazes (10 coding + 8 practice)
-- [ ] Design new mazes to fill out stages (especially Stage 2-6)
-- [ ] Add colored squares to Stage 4 mazes
-- [ ] Update level instructions/hints
-
-### Step 5: Stage UI
-- [ ] Add stage dropdown to instructions header (next to 'info')
-- [ ] Update level display by maze to show "Level X/Y" within stage
-- [ ] Add concept introduction modal markup
-- [ ] Implement stage selector logic (updates levels, toolbox)
-- [ ] Implement concept intro display (on every stage change)
-- [ ] Update toolbox generation per stage
-
-### Step 6: Mode-Based Stage Filtering
-- [ ] Practice/grid modes: filter to Stage 1 mazes only
-- [ ] Hide stage selector in practice/grid modes
-- [ ] Coding mode: all stages accessible
-
-### Step 7: Testing & Polish
-- [ ] Test all levels are solvable
-- [ ] Test colored squares with all skins
-- [ ] Test stage progression and modals
-- [ ] Test grid mode filtering
-- [ ] Add French translations
-
----
-
-## Files to Modify
-
-| File | Changes |
-|------|---------|
-| `maze.ts` | SquareType, isOnColor(), colored rendering, unified LEVELS array |
-| `blocks.ts` | maze_repeatTimes, maze_ifColor blocks + generators |
-| `index.ts` | STAGES config, stage selector, concept modal, toolbox per stage |
-| `index.html` | Stage dropdown, concept modal markup |
-| `maze.css` | Stage selector styles, modal styles, color indicators |
-| `messages.ts` | New block/stage/concept message keys |
-| `grid-coding-mode.ts` | Update for new level structure |
-
----
-
-## Verification
-
-1. **Manual testing**: Play through all levels in coding mode
-2. **Grid mode**: Confirm limited to Stage 1 levels
-3. **Practice mode**: Confirm limited to Stage 1 levels
-4. **Stage transitions**: Concept modals appear on stage change
-5. **i18n**: French translations work
-6. **Visual**: Colored squares render correctly on all skins
+After all three steps land:
+- Open settings modal, confirm visual balance (× top-right, title, 3-chip row with Grid 3 visually distinct, right-column still contains Appearance + keyboard reference).
+- Keyboard-only tour: Esc works, Tab order sensible, no focus traps.
+- Switch-scan tour (requires enabling switches mode): sub-scan frame reaches × first, cycles through chips (two toggles + one reveal), controls, footer.
+- Theme coverage: light / dark / HC — × glyph legible, chip restyle legible, radio placeholders legible.
+- Smoke: `npm run start:maze` boots cleanly; no console errors on modal open/close.
