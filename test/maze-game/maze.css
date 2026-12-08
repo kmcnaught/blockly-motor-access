@@ -120,7 +120,67 @@ h1 {
 }
 
 /* Hide buttons when blockly is hidden (immediate mode) */
-#blocklyDiv.hidden ~ .workspace-btns {
+#blocklyDiv.hidden ~ .workspace-btns,
+#blocklyDiv.hidden ~ .flyout-paginate-btn {
+  display: none;
+}
+
+/*
+ * Flyout pagination button — large single-click target that scrolls the
+ * toolbox flyout one page at a time (and wraps to top). Overlays the bottom
+ * of the flyout column; width is set by JS to match the flyout width.
+ * Hidden by default (via [hidden]); JS unhides it when content overflows
+ * the view in non-grid modes.
+ */
+.flyout-paginate-btn {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 56px;
+  min-width: 48px;
+  background: #1a73e8;
+  color: white;
+  border: none;
+  border-top: 2px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  z-index: 40;
+  transition: background 0.15s;
+}
+
+.flyout-paginate-btn:hover {
+  background: #1557b0;
+}
+
+.flyout-paginate-btn:active {
+  background: #0d47a1;
+}
+
+.flyout-paginate-btn:focus-visible {
+  outline: 3px solid #ffb300;
+  outline-offset: -3px;
+}
+
+.flyout-paginate-btn.at-bottom {
+  background: #43a047;
+}
+
+.flyout-paginate-btn.at-bottom:hover {
+  background: #2e7d32;
+}
+
+.flyout-paginate-icon-down,
+.flyout-paginate-icon-top {
+  font-size: 38px;
+  line-height: 1;
+  font-weight: bold;
+}
+
+.flyout-paginate-btn[hidden] {
   display: none;
 }
 

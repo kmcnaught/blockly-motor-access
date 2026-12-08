@@ -36,6 +36,7 @@ import {PaddingControlsManager} from './padding-controls';
 import {Dialog, AutoCloseDialog} from './dialogs';
 import {launchConfetti} from './confetti';
 import {MODE_SPECS, getCurrentLayoutMode, initLayout, scheduleLayout} from './layout';
+import {initFlyoutPagination, updateFlyoutPagination, resetFlyoutScroll} from './flyout-pagination';
 
 // ========== URL PARAMETER UTILITIES ==========
 
@@ -569,6 +570,7 @@ function updateWorkspaceForLevel(level: number) {
 
   // Update toolbox with level-appropriate blocks
   workspace.updateToolbox(getToolboxForLevel(level));
+  resetFlyoutScroll();
 
   // Update max blocks - need to set the option and refresh
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1615,7 +1617,11 @@ initLayout({
   isGridMode,
   isGridCodingMode,
   getExecutionMode: () => currentExecutionMode,
+  afterLayout: () => updateFlyoutPagination(),
 });
+
+// Wire up flyout pagination (large-target scroll button for single-click users).
+initFlyoutPagination({workspace, isGridMode, isGridCodingMode});
 
 // Initialize execution mode UI based on URL param or saved preference
 updateModeUI();

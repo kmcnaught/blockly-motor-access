@@ -11,6 +11,8 @@
 
 import * as Blockly from 'blockly/core';
 
+declare const process: {env: {NODE_ENV?: string}};
+
 // ========== LAYOUT CONSTANTS ==========
 
 const MIN_BLOCKLY_FLYOUT_MULTIPLIER = 2.2;
@@ -93,6 +95,8 @@ export interface LayoutDeps {
   isGridMode: boolean;
   isGridCodingMode: boolean;
   getExecutionMode: () => 'practice' | 'coding';
+  /** Optional hook called at the end of each doLayout pass. */
+  afterLayout?: () => void;
 }
 
 let d: LayoutDeps;
@@ -228,6 +232,7 @@ function doLayout(): void {
   Blockly.svgResize(d.workspace);           // exactly once per layout cycle
   checkBlocklyWidth();                      // narrow class toggle
   updateGridCodingMinHeight();              // no-op in normal mode (guards on isGridCodingMode internally)
+  d.afterLayout?.();                        // overlays that depend on flyout/panel sizing
   validateLayout();                         // dev-mode invariant check
   // Defer redraw to next frame so CSS transitions (e.g. panel width change) have
   // settled and wrapper.clientWidth/clientHeight return final values.
