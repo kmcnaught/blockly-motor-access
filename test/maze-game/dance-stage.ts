@@ -164,7 +164,7 @@ export class DanceStage {
     stage.className = 'dance-stage hidden';
     stage.innerHTML = `
       <div class="dance-stage-corner">
-        <button type="button" class="dance-mute-btn" id="danceMuteBtn" aria-label="${msg('MAZE_DANCE_ARIA_MUTE')}" aria-pressed="false" data-scan-item>
+        <button type="button" class="dance-mute-btn" id="danceMuteBtn" aria-label="${msg('MAZE_UNMUTE')}" aria-pressed="false" data-scan-item>
           <span class="dance-mute-on">&#128266;</span>
           <span class="dance-mute-off">&#128263;</span>
         </button>
@@ -215,6 +215,9 @@ export class DanceStage {
   public setMuteButtonState(muted: boolean): void {
     this.muteBtn.classList.toggle('is-muted', muted);
     this.muteBtn.setAttribute('aria-pressed', String(muted));
+    // The label names the action a press performs; each key is named after the
+    // current sound state (see messages.ts), so MAZE_UNMUTE reads "Mute sound".
+    this.muteBtn.setAttribute('aria-label', msg(muted ? 'MAZE_MUTE' : 'MAZE_UNMUTE'));
     // Only mid-dance: cancelling also stops any other browser speech, such as
     // switch-scan announcements.
     if (muted && this.running) this.voice.cancel();

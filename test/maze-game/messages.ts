@@ -228,9 +228,8 @@ const MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     // === Strings added in Step 1 (fix silent i18n bugs and route JS-side hardcoded strings) ===
     // Universal fallback instruction shown when a level lacks a semantic instruction key.
     MAZE_INSTRUCTION_1: 'Reach the goal.',
-    // Mute button aria-label: when sound is ON, the action is "mute" — so MAZE_UNMUTE labels
-    // the button that mutes (yes, the key name and value semantics are inverted; preserving
-    // existing call-site behaviour at index.ts:749/753).
+    // Mute button aria-labels name the action a press performs, while the keys are named after
+    // the current sound state: MAZE_UNMUTE is the label when sound is on, MAZE_MUTE when muted.
     MAZE_UNMUTE: 'Mute sound',
     MAZE_MUTE: 'Unmute sound',
     // Blockly help prompt override (replaces Blockly.Msg['HELP_PROMPT']).
@@ -407,7 +406,6 @@ const MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     MAZE_DANCE_SPEED_SLOW: 'Slow',
     MAZE_DANCE_SPEED_NORMAL: 'Normal',
     MAZE_DANCE_SPEED_FAST: 'Fast',
-    MAZE_DANCE_ARIA_MUTE: 'Mute sound',
     MAZE_DANCE_ARIA_ABOUT: 'About this level',
     MAZE_DANCE_ARIA_SPEED: 'Playback speed',
 
@@ -796,7 +794,6 @@ const MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     MAZE_DANCE_SPEED_SLOW: 'Lent',
     MAZE_DANCE_SPEED_NORMAL: 'Normal',
     MAZE_DANCE_SPEED_FAST: 'Rapide',
-    MAZE_DANCE_ARIA_MUTE: 'Couper le son',
     MAZE_DANCE_ARIA_ABOUT: 'À propos de ce niveau',
     MAZE_DANCE_ARIA_SPEED: 'Vitesse de lecture',
 
@@ -1175,7 +1172,6 @@ const MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     MAZE_DANCE_SPEED_SLOW: 'Lento',
     MAZE_DANCE_SPEED_NORMAL: 'Normal',
     MAZE_DANCE_SPEED_FAST: 'Rápido',
-    MAZE_DANCE_ARIA_MUTE: 'Silenciar',
     MAZE_DANCE_ARIA_ABOUT: 'Acerca de este nivel',
     MAZE_DANCE_ARIA_SPEED: 'Velocidad de reproducción',
 
