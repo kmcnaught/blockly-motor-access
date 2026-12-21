@@ -668,6 +668,10 @@ function pickBlocklyTheme(effective: EffectiveTheme): Blockly.Theme {
 
 // Initialize Blockly workspace with level-specific configuration
 const workspace = Blockly.inject('blocklyDiv', {
+  // Self-hosted copy of node_modules/blockly/media. Blockly's default media URL
+  // is its demo site, which doesn't serve disconnect.wav; Blockly doesn't catch
+  // the resulting play() rejection when a block is picked up.
+  media: 'assets/blockly-media/',
   renderer: 'zelos',
   theme: pickBlocklyTheme(resolveEffectiveTheme(currentThemeSetting)),
   toolbox: getToolboxForLevel(initialLevel),
@@ -1181,8 +1185,9 @@ function updateDanceModeUI(): void {
 const savedSoundEnabled = localStorage.getItem('mazeSoundEnabled');
 let soundEnabled = savedSoundEnabled !== 'false'; // Default to true if not set
 
-// Apply saved sound state to maze game
+// Apply saved sound state to maze game and Blockly's own block sounds
 mazeGame.setSoundEnabled(soundEnabled);
+workspace.getAudioManager().setMuted(!soundEnabled);
 
 // Initialize mute button UI state
 const muteButton = document.getElementById('muteButton');
@@ -1213,6 +1218,7 @@ function updateMuteButtonUI(): void {
 function toggleSound(): void {
   soundEnabled = !soundEnabled;
   mazeGame.setSoundEnabled(soundEnabled);
+  workspace.getAudioManager().setMuted(!soundEnabled);
   localStorage.setItem('mazeSoundEnabled', String(soundEnabled));
   updateMuteButtonUI();
 }
