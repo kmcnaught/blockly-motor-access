@@ -164,11 +164,11 @@ export class DanceStage {
     stage.className = 'dance-stage hidden';
     stage.innerHTML = `
       <div class="dance-stage-corner">
-        <button type="button" class="dance-mute-btn" id="danceMuteBtn" aria-label="${msg('MAZE_UNMUTE')}" aria-pressed="false" data-scan-item>
+        <button type="button" class="dance-mute-btn" id="danceMuteBtn" aria-label="${msg('MAZE_UNMUTE')}" aria-pressed="false" data-scan-item data-scan-last>
           <span class="dance-mute-on">&#128266;</span>
           <span class="dance-mute-off">&#128263;</span>
         </button>
-        <button type="button" class="dance-about-btn" id="danceAboutBtn" aria-label="${msg('MAZE_DANCE_ARIA_ABOUT')}" data-scan-item>&#9432;</button>
+        <button type="button" class="dance-about-btn" id="danceAboutBtn" aria-label="${msg('MAZE_DANCE_ARIA_ABOUT')}" data-scan-item data-scan-last>&#9432;</button>
       </div>
       <div class="dance-card">
         <div class="dance-card-emoji" id="danceCardEmoji">${IDLE_EMOJI}</div>
@@ -179,9 +179,9 @@ export class DanceStage {
       </div>
       <div class="dance-next-up" id="danceNextUp"></div>
       <div class="dance-speed-toggle" role="radiogroup" aria-label="${msg('MAZE_DANCE_ARIA_SPEED')}">
-        <button type="button" class="dance-speed-btn" data-speed="slow" role="radio" aria-checked="false" data-scan-item>${msg('MAZE_DANCE_SPEED_SLOW')}</button>
-        <button type="button" class="dance-speed-btn is-selected" data-speed="normal" role="radio" aria-checked="true" data-scan-item>${msg('MAZE_DANCE_SPEED_NORMAL')}</button>
-        <button type="button" class="dance-speed-btn" data-speed="fast" role="radio" aria-checked="false" data-scan-item>${msg('MAZE_DANCE_SPEED_FAST')}</button>
+        <button type="button" class="dance-speed-btn" data-speed="slow" role="radio" aria-checked="false" data-scan-item data-scan-last>${msg('MAZE_DANCE_SPEED_SLOW')}</button>
+        <button type="button" class="dance-speed-btn is-selected" data-speed="normal" role="radio" aria-checked="true" data-scan-item data-scan-last>${msg('MAZE_DANCE_SPEED_NORMAL')}</button>
+        <button type="button" class="dance-speed-btn" data-speed="fast" role="radio" aria-checked="false" data-scan-item data-scan-last>${msg('MAZE_DANCE_SPEED_FAST')}</button>
       </div>
     `;
     host.appendChild(stage);

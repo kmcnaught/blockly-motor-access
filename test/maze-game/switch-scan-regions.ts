@@ -456,7 +456,9 @@ export function discoverWorkspaceBlocks(
 
 /**
  * Find the visible `[data-scan-item]` descendants of the named
- * `[data-scan-region="<regionName>"]` wrapper in DOM order.
+ * `[data-scan-region="<regionName>"]` wrapper in DOM order, except that items
+ * tagged `data-scan-last` follow all the others. The tag lets secondary controls
+ * sit above a region's main action on screen without adding steps before it.
  *
  * Visibility filter handles:
  *  - `display: none` and the `.hidden` class (both null out
@@ -475,12 +477,13 @@ export function discoverDomRegionItems(regionName: string): HTMLElement[] {
   if (!regionEl) return [];
   const nodeList = regionEl.querySelectorAll<HTMLElement>('[data-scan-item]');
   const items: HTMLElement[] = [];
+  const lastItems: HTMLElement[] = [];
   nodeList.forEach((el) => {
     // offsetParent === null catches display:none and .hidden;
     // width === 0 catches collapsed / unmeasured layouts.
     if (el.offsetParent === null) return;
     if (el.getBoundingClientRect().width === 0) return;
-    items.push(el);
+    (el.hasAttribute('data-scan-last') ? lastItems : items).push(el);
   });
-  return items;
+  return items.concat(lastItems);
 }
