@@ -208,12 +208,16 @@ export class DanceStage {
   }
 
   /**
-   * Called by index.ts whenever the global soundEnabled flag changes so the
-   * stage's mute button reflects the shared mute state.
+   * Called by index.ts whenever the global soundEnabled flag changes, so the
+   * stage's mute button reflects the shared mute state. Muting also silences
+   * the line being spoken; the dance itself carries on.
    */
   public setMuteButtonState(muted: boolean): void {
     this.muteBtn.classList.toggle('is-muted', muted);
     this.muteBtn.setAttribute('aria-pressed', String(muted));
+    // Only mid-dance: cancelling also stops any other browser speech, such as
+    // switch-scan announcements.
+    if (muted && this.running) this.voice.cancel();
   }
 
   /** Install the handler the stage's mute button fires when clicked. */
