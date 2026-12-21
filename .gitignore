@@ -10,3 +10,7 @@ src/build_info.ts
 test/webdriverio/test/mochawesome-report
 test/webdriverio/mochawesome-report
 test/maze-game/test/mochawesome-report
+
+# Local secrets
+.env
+.env.*

@@ -340,7 +340,7 @@ const MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     // Dance Party (stage 7) — block labels, tooltips, dropdown options,
     // and stage-runtime strings. Values on the generator side (e.g.
     // "robot", "left hand") stay English and are mapped to translated
-    // display text in dance-stage.ts via PARAM_MSG_KEY.
+    // display text in dance-lines.ts via PARAM_MSG_KEY.
     // ===========================================
 
     // Block message0 (toolbox + workspace display)
@@ -432,7 +432,6 @@ const MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     MAZE_DANCE_SPOKEN_JUMP: 'Jump!',
     MAZE_DANCE_SPOKEN_WIGGLE: 'Wiggle!',
     MAZE_DANCE_SPOKEN_BOW: 'Bow!',
-    MAZE_DANCE_SPOKEN_LIKE_A: 'Dance!',
     MAZE_DANCE_SPOKEN_PULL_FACE: 'Pull a face!',
     MAZE_DANCE_SPOKEN_MAKE_NOISE: 'Make a noise!',
     MAZE_DANCE_SPOKEN_STRIKE_POSE: 'Strike a pose!',
@@ -734,7 +733,7 @@ const MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     // ===========================================
 
     // Block message0
-    MAZE_DANCE_CLAP: 'applaudis',
+    MAZE_DANCE_CLAP: 'tape des mains',
     MAZE_DANCE_SPIN: 'tourne sur toi',
     MAZE_DANCE_JUMP: 'saute',
     MAZE_DANCE_WIGGLE: 'tortille-toi',
@@ -802,7 +801,7 @@ const MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     MAZE_DANCE_ARIA_SPEED: 'Vitesse de lecture',
 
     // Stage card labels
-    MAZE_DANCE_LABEL_CLAP: 'Applaudis !',
+    MAZE_DANCE_LABEL_CLAP: 'Tape des mains !',
     MAZE_DANCE_LABEL_SPIN: 'Tourne !',
     MAZE_DANCE_LABEL_JUMP: 'Saute !',
     MAZE_DANCE_LABEL_WIGGLE: 'Tortille-toi !',
@@ -817,18 +816,17 @@ const MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     MAZE_DANCE_LABEL_FREEZE_N: 'Immobile pendant %1 secondes !',
 
     // Spoken (TTS)
-    MAZE_DANCE_SPOKEN_CLAP: 'Applaudis !',
+    MAZE_DANCE_SPOKEN_CLAP: 'Tape des mains !',
     MAZE_DANCE_SPOKEN_SPIN: 'Tourne !',
     MAZE_DANCE_SPOKEN_JUMP: 'Saute !',
     MAZE_DANCE_SPOKEN_WIGGLE: 'Tortille-toi !',
-    MAZE_DANCE_SPOKEN_BOW: 'Révérence !',
-    MAZE_DANCE_SPOKEN_LIKE_A: 'Danse !',
-    MAZE_DANCE_SPOKEN_PULL_FACE: 'Fais une tête !',
+    MAZE_DANCE_SPOKEN_BOW: 'Fais une révérence !',
+    MAZE_DANCE_SPOKEN_PULL_FACE: 'Fais une grimace !',
     MAZE_DANCE_SPOKEN_MAKE_NOISE: 'Fais un bruit !',
     MAZE_DANCE_SPOKEN_STRIKE_POSE: 'Prends la pose !',
-    MAZE_DANCE_SPOKEN_WAVE: 'Salue !',
-    MAZE_DANCE_SPOKEN_STEP: 'Un pas !',
-    MAZE_DANCE_SPOKEN_FREEZE: 'Immobile !',
+    MAZE_DANCE_SPOKEN_WAVE: 'Fais coucou !',
+    MAZE_DANCE_SPOKEN_STEP: 'Fais un pas !',
+    MAZE_DANCE_SPOKEN_FREEZE: 'Ne bouge plus !',
   },
 
   es: {
@@ -1201,14 +1199,13 @@ const MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     MAZE_DANCE_SPOKEN_SPIN: '¡Gira!',
     MAZE_DANCE_SPOKEN_JUMP: '¡Salta!',
     MAZE_DANCE_SPOKEN_WIGGLE: '¡Menéate!',
-    MAZE_DANCE_SPOKEN_BOW: '¡Reverencia!',
-    MAZE_DANCE_SPOKEN_LIKE_A: '¡Baila!',
-    MAZE_DANCE_SPOKEN_PULL_FACE: '¡Pon cara!',
+    MAZE_DANCE_SPOKEN_BOW: '¡Haz una reverencia!',
+    MAZE_DANCE_SPOKEN_PULL_FACE: '¡Haz una mueca!',
     MAZE_DANCE_SPOKEN_MAKE_NOISE: '¡Haz un ruido!',
-    MAZE_DANCE_SPOKEN_STRIKE_POSE: '¡Ponte en pose!',
+    MAZE_DANCE_SPOKEN_STRIKE_POSE: '¡Haz una pose!',
     MAZE_DANCE_SPOKEN_WAVE: '¡Saluda!',
-    MAZE_DANCE_SPOKEN_STEP: '¡Un paso!',
-    MAZE_DANCE_SPOKEN_FREEZE: '¡Quieto!',
+    MAZE_DANCE_SPOKEN_STEP: '¡Da un paso!',
+    MAZE_DANCE_SPOKEN_FREEZE: '¡No te muevas!',
   },
 };
 

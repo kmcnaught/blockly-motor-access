@@ -15,53 +15,9 @@
  */
 
 import Interpreter from 'js-interpreter';
+import {moveLabel, spokenLabel} from './dance-lines';
+import {DanceVoice} from './dance-voice';
 import {msg} from './messages';
-
-/**
- * Map an English dropdown value (the stable generator-side identifier, e.g.
- * "robot", "left hand") to the i18n key for its display text. The dance
- * stage receives the English value from the interpreter and uses this to
- * look up the localised word for the card and TTS.
- */
-const PARAM_MSG_KEY: Record<string, Record<string, string>> = {
-  dance_like_a: {
-    robot: 'MAZE_DANCE_OPTION_ROBOT',
-    chicken: 'MAZE_DANCE_OPTION_CHICKEN',
-    jellyfish: 'MAZE_DANCE_OPTION_JELLYFISH',
-  },
-  pull_face: {
-    silly: 'MAZE_DANCE_OPTION_SILLY',
-    scary: 'MAZE_DANCE_OPTION_SCARY',
-    surprised: 'MAZE_DANCE_OPTION_SURPRISED',
-  },
-  make_noise: {
-    moo: 'MAZE_DANCE_OPTION_MOO',
-    beep: 'MAZE_DANCE_OPTION_BEEP',
-    roar: 'MAZE_DANCE_OPTION_ROAR',
-  },
-  strike_pose: {
-    superhero: 'MAZE_DANCE_OPTION_SUPERHERO',
-    teapot: 'MAZE_DANCE_OPTION_TEAPOT',
-    statue: 'MAZE_DANCE_OPTION_STATUE',
-  },
-  wave: {
-    'left hand': 'MAZE_DANCE_OPTION_LEFT_HAND',
-    'right hand': 'MAZE_DANCE_OPTION_RIGHT_HAND',
-    'both hands': 'MAZE_DANCE_OPTION_BOTH_HANDS',
-  },
-  step: {
-    forward: 'MAZE_DANCE_OPTION_FORWARD',
-    back: 'MAZE_DANCE_OPTION_BACK',
-    sideways: 'MAZE_DANCE_OPTION_SIDEWAYS',
-  },
-};
-
-/** Translate a dropdown value for display; fall back to the raw value if unmapped. */
-function translatedParam(cmd: string, param: string | number | null): string {
-  if (param === null) return '';
-  const key = PARAM_MSG_KEY[cmd]?.[String(param)];
-  return key ? msg(key) : String(param);
-}
 
 /** Base duration for each move, in seconds. Scaled by the speed multiplier at Run time. */
 const MOVE_DURATIONS: Record<string, number> = {
@@ -136,51 +92,6 @@ const SPEED_MULTIPLIERS: Record<Speed, number> = {
   fast: 0.6,
 };
 
-/** Natural-language card text for a queued move. */
-function moveLabel(cmd: string, param: string | number | null): string {
-  switch (cmd) {
-    case 'clap': return msg('MAZE_DANCE_LABEL_CLAP');
-    case 'spin': return msg('MAZE_DANCE_LABEL_SPIN');
-    case 'jump': return msg('MAZE_DANCE_LABEL_JUMP');
-    case 'wiggle': return msg('MAZE_DANCE_LABEL_WIGGLE');
-    case 'bow': return msg('MAZE_DANCE_LABEL_BOW');
-    case 'dance_like_a': return msg('MAZE_DANCE_LABEL_LIKE_A', translatedParam(cmd, param));
-    case 'pull_face': return msg('MAZE_DANCE_LABEL_PULL_FACE', translatedParam(cmd, param));
-    case 'make_noise': return msg('MAZE_DANCE_LABEL_MAKE_NOISE', translatedParam(cmd, param));
-    case 'strike_pose': return msg('MAZE_DANCE_LABEL_STRIKE_POSE', translatedParam(cmd, param));
-    case 'wave': return msg('MAZE_DANCE_LABEL_WAVE', translatedParam(cmd, param));
-    case 'step': return msg('MAZE_DANCE_LABEL_STEP', translatedParam(cmd, param));
-    case 'freeze': {
-      const n = Number(param);
-      return n === 1 ? msg('MAZE_DANCE_LABEL_FREEZE_1') : msg('MAZE_DANCE_LABEL_FREEZE_N', n);
-    }
-    default: return cmd;
-  }
-}
-
-/**
- * Shorter form spoken by TTS. The card keeps the full phrasing (parameters
- * are often the whole joke — "jellyfish", "superhero") but the voice says
- * just the verb so pacing stays tight and short moves don't get clipped.
- */
-function spokenLabel(cmd: string): string {
-  switch (cmd) {
-    case 'clap': return msg('MAZE_DANCE_SPOKEN_CLAP');
-    case 'spin': return msg('MAZE_DANCE_SPOKEN_SPIN');
-    case 'jump': return msg('MAZE_DANCE_SPOKEN_JUMP');
-    case 'wiggle': return msg('MAZE_DANCE_SPOKEN_WIGGLE');
-    case 'bow': return msg('MAZE_DANCE_SPOKEN_BOW');
-    case 'dance_like_a': return msg('MAZE_DANCE_SPOKEN_LIKE_A');
-    case 'pull_face': return msg('MAZE_DANCE_SPOKEN_PULL_FACE');
-    case 'make_noise': return msg('MAZE_DANCE_SPOKEN_MAKE_NOISE');
-    case 'strike_pose': return msg('MAZE_DANCE_SPOKEN_STRIKE_POSE');
-    case 'wave': return msg('MAZE_DANCE_SPOKEN_WAVE');
-    case 'step': return msg('MAZE_DANCE_SPOKEN_STEP');
-    case 'freeze': return msg('MAZE_DANCE_SPOKEN_FREEZE');
-    default: return cmd;
-  }
-}
-
 /** Emoji to show for a queued move. */
 function moveEmoji(cmd: string, param: string | number | null): string {
   if (cmd === 'freeze') return MOVE_EMOJI.freeze;
@@ -199,6 +110,9 @@ function moveDuration(cmd: string, param: string | number | null): number {
   }
   return MOVE_DURATIONS[cmd] ?? 1.0;
 }
+
+/** Quiet gap, in seconds, kept between the end of a voice clip and the next move. */
+const CLIP_TAIL_SECONDS = 0.25;
 
 /** One move to be shown on stage. */
 interface Move {
@@ -221,6 +135,7 @@ export class DanceStage {
   private speedButtons: Record<Speed, HTMLButtonElement>;
   private muteBtn: HTMLButtonElement;
 
+  private readonly voice = new DanceVoice();
   private log: Move[] = [];
   private running = false;
   private cancelled = false;
@@ -236,7 +151,7 @@ export class DanceStage {
   /** Captured at Run; applied to every move in this run (no mid-run update). */
   private currentSpeedMultiplier = 1.0;
   /**
-   * Caller-supplied getter for the global sound-enabled setting. TTS is
+   * Caller-supplied getter for the global sound-enabled setting. Speech is
    * skipped when this returns false. Defaults to always-on.
    */
   private isSoundEnabled: () => boolean = () => true;
@@ -313,7 +228,7 @@ export class DanceStage {
 
   /**
    * Install a callback that reports the global sound-enabled state. When it
-   * returns false, TTS narration is skipped. Call from index.ts after wiring
+   * returns false, spoken narration is skipped. Call from index.ts after wiring
    * the mute toggle.
    */
   public setSoundEnabledGetter(getter: () => boolean): void {
@@ -420,6 +335,9 @@ export class DanceStage {
       return;
     }
 
+    if (this.isSoundEnabled()) {
+      this.voice.preload(this.log.map((m) => spokenLabel(m.cmd, m.param)));
+    }
     if (this.onRunningChange) this.onRunningChange(true);
     this.playback();
   }
@@ -433,33 +351,9 @@ export class DanceStage {
       this.activeTimeout = null;
     }
     this.log = [];
-    this.cancelSpeech();
+    this.voice.cancel();
     this.setIdle();
     if (this.onRunningChange) this.onRunningChange(false);
-  }
-
-  /**
-   * Speak a line via Web Speech API. Cancels any in-flight utterance first
-   * so rapid card swaps don't queue a backlog. Silent no-op when the API is
-   * unavailable or the global sound setting is muted.
-   */
-  private speak(text: string): void {
-    if (typeof window === 'undefined') return;
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    if (!this.isSoundEnabled()) return;
-    synth.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    // Default system voice, default rate/pitch — cross-browser consistency
-    // matters more than per-move variation here.
-    synth.speak(utter);
-  }
-
-  /** Halt any in-flight utterance without emitting new speech. */
-  private cancelSpeech(): void {
-    if (typeof window === 'undefined') return;
-    const synth = window.speechSynthesis;
-    if (synth) synth.cancel();
   }
 
   /**
@@ -522,11 +416,18 @@ export class DanceStage {
     this.cardEmojiEl.textContent = moveEmoji(move.cmd, move.param);
     this.cardLabelEl.textContent = moveLabel(move.cmd, move.param);
     this.onHighlight?.(move.blockId);
-    this.speak(spokenLabel(move.cmd));
+
+    const line = spokenLabel(move.cmd, move.param);
+    const soundOn = this.isSoundEnabled();
+    const speechDone = soundOn ? this.voice.speak(line) : Promise.resolve();
 
     // Drive the progress bar. Speed multiplier scales freezes too — a Fast
-    // run shortens held poses by design.
-    const seconds = moveDuration(move.cmd, move.param) * this.currentSpeedMultiplier;
+    // run shortens held poses by design — but no speed cuts a voice clip off.
+    const clipSeconds = soundOn ? this.voice.clipSeconds(line) : null;
+    const seconds = Math.max(
+      moveDuration(move.cmd, move.param) * this.currentSpeedMultiplier,
+      clipSeconds === null ? 0 : clipSeconds + CLIP_TAIL_SECONDS,
+    );
     this.resetProgressBar();
     // Next frame: install the transition and drain to 0.
     requestAnimationFrame(() => {
@@ -542,9 +443,15 @@ export class DanceStage {
       ? msg('MAZE_DANCE_NEXT_UP', moveLabel(upcoming.cmd, upcoming.param))
       : msg('MAZE_DANCE_END_OF_PERFORMANCE');
 
-    // Queue the next move after this one's duration.
-    this.activeTimeout = setTimeout(() => {
+    // Queue the next move after this one's duration. The browser voice has no
+    // length known in advance, and a clip can start late on a slow connection,
+    // so also wait for the line to finish. DanceVoice bounds that wait.
+    const log = this.log;
+    this.activeTimeout = setTimeout(async () => {
       this.activeTimeout = null;
+      await speechDone;
+      // stop() replaces the log, so this run is over even if another has begun.
+      if (this.log !== log) return;
       this.playback();
     }, seconds * 1000);
   }

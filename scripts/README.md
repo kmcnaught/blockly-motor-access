@@ -39,6 +39,22 @@ npm run prebuild:maze       # also invoked here, gating build:maze
 Writes `src/build_info.ts` with the current git SHA, dirty flag, and build
 timestamp. Run automatically via `prebuild`, `prestart`, and `prebuild:maze`.
 
+### `generate-dance-voice.ts`
+
+Pre-generates every Dance Party spoken line (en, fr, es) with one ElevenLabs
+voice per language (`VOICES` in the script), as WAVs under
+`test/maze-game/assets/dance-voice/` plus the manifest
+`test/maze-game/dance-voice-clips.ts`. The API key is read from
+`.env.local` at generation time only; it never reaches the game bundle. Lines
+without an up-to-date clip fall back to the browser voice.
+
+```bash
+npm run voice:dance  # generate missing or changed lines
+```
+
+Rerun after changing any `MAZE_DANCE_SPOKEN_*` or "dance like a" string, then
+`npm run build:maze`. Clip records live in `dance-voice.json`.
+
 ### `deploy.js`
 
 GitHub Pages deploy helper (invoked by `npm run ghpages`).

@@ -1,0 +1,212 @@
+{
+  "Clap!": {
+    "src": "assets/dance-voice/en/clap.wav?v=6c402544",
+    "durationMs": 591,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Spin!": {
+    "src": "assets/dance-voice/en/spin.wav?v=a0636c1b",
+    "durationMs": 808,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Jump!": {
+    "src": "assets/dance-voice/en/jump.wav?v=4a4e4615",
+    "durationMs": 610,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Wiggle!": {
+    "src": "assets/dance-voice/en/wiggle.wav?v=9cad125e",
+    "durationMs": 865,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Bow!": {
+    "src": "assets/dance-voice/en/bow.wav?v=902ec520",
+    "durationMs": 700,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Pull a face!": {
+    "src": "assets/dance-voice/en/pull_face.wav?v=3c980578",
+    "durationMs": 1147,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Make a noise!": {
+    "src": "assets/dance-voice/en/make_noise.wav?v=6459ebf0",
+    "durationMs": 1176,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Strike a pose!": {
+    "src": "assets/dance-voice/en/strike_pose.wav?v=2cda7dbd",
+    "durationMs": 1343,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Wave!": {
+    "src": "assets/dance-voice/en/wave.wav?v=612dc4b3",
+    "durationMs": 807,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Step!": {
+    "src": "assets/dance-voice/en/step.wav?v=5f62da04",
+    "durationMs": 763,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Freeze!": {
+    "src": "assets/dance-voice/en/freeze.wav?v=76ffe087",
+    "durationMs": 843,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Dance like a robot!": {
+    "src": "assets/dance-voice/en/dance_like_a-robot.wav?v=73c11899",
+    "durationMs": 1699,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Dance like a chicken!": {
+    "src": "assets/dance-voice/en/dance_like_a-chicken.wav?v=ab9b2487",
+    "durationMs": 1489,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Dance like a jellyfish!": {
+    "src": "assets/dance-voice/en/dance_like_a-jellyfish.wav?v=106aad6e",
+    "durationMs": 1928,
+    "voiceId": "Bj7vTv6N0QsZ6864UzGx"
+  },
+  "Tape des mains !": {
+    "src": "assets/dance-voice/fr/clap.wav?v=50d56c61",
+    "durationMs": 899,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Tourne !": {
+    "src": "assets/dance-voice/fr/spin.wav?v=5a686728",
+    "durationMs": 678,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Saute !": {
+    "src": "assets/dance-voice/fr/jump.wav?v=7d7a2877",
+    "durationMs": 669,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Tortille-toi !": {
+    "src": "assets/dance-voice/fr/wiggle.wav?v=0357ae82",
+    "durationMs": 942,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Fais une révérence !": {
+    "src": "assets/dance-voice/fr/bow.wav?v=b83fc207",
+    "durationMs": 1223,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Fais une grimace !": {
+    "src": "assets/dance-voice/fr/pull_face.wav?v=ff17fa97",
+    "durationMs": 1134,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Fais un bruit !": {
+    "src": "assets/dance-voice/fr/make_noise.wav?v=c877f0c4",
+    "durationMs": 885,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Prends la pose !": {
+    "src": "assets/dance-voice/fr/strike_pose.wav?v=1d1414cc",
+    "durationMs": 1060,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Fais coucou !": {
+    "src": "assets/dance-voice/fr/wave.wav?v=76500436",
+    "durationMs": 838,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Fais un pas !": {
+    "src": "assets/dance-voice/fr/step.wav?v=1e52e3e5",
+    "durationMs": 847,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Ne bouge plus !": {
+    "src": "assets/dance-voice/fr/freeze.wav?v=5112d03b",
+    "durationMs": 1108,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Danse comme un robot !": {
+    "src": "assets/dance-voice/fr/dance_like_a-robot.wav?v=58c2a89e",
+    "durationMs": 1402,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Danse comme un poulet !": {
+    "src": "assets/dance-voice/fr/dance_like_a-chicken.wav?v=f771c172",
+    "durationMs": 1354,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "Danse comme une méduse !": {
+    "src": "assets/dance-voice/fr/dance_like_a-jellyfish.wav?v=1e38d6a6",
+    "durationMs": 1734,
+    "voiceId": "8Ju1FxsFL1NnOxEsVuOT"
+  },
+  "¡Aplaude!": {
+    "src": "assets/dance-voice/es/clap.wav?v=5e4a8073",
+    "durationMs": 855,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Gira!": {
+    "src": "assets/dance-voice/es/spin.wav?v=aa516202",
+    "durationMs": 627,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Salta!": {
+    "src": "assets/dance-voice/es/jump.wav?v=fb8c4927",
+    "durationMs": 804,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Menéate!": {
+    "src": "assets/dance-voice/es/wiggle.wav?v=f1749087",
+    "durationMs": 895,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Haz una reverencia!": {
+    "src": "assets/dance-voice/es/bow.wav?v=c2e52c3c",
+    "durationMs": 1324,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Haz una mueca!": {
+    "src": "assets/dance-voice/es/pull_face.wav?v=c538747e",
+    "durationMs": 1065,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Haz un ruido!": {
+    "src": "assets/dance-voice/es/make_noise.wav?v=d76b4f92",
+    "durationMs": 1019,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Haz una pose!": {
+    "src": "assets/dance-voice/es/strike_pose.wav?v=bb5eb211",
+    "durationMs": 992,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Saluda!": {
+    "src": "assets/dance-voice/es/wave.wav?v=1cd52e7b",
+    "durationMs": 749,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Da un paso!": {
+    "src": "assets/dance-voice/es/step.wav?v=76b8abc3",
+    "durationMs": 963,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡No te muevas!": {
+    "src": "assets/dance-voice/es/freeze.wav?v=79aae417",
+    "durationMs": 963,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Baila como un robot!": {
+    "src": "assets/dance-voice/es/dance_like_a-robot.wav?v=595e98fe",
+    "durationMs": 1639,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Baila como un pollo!": {
+    "src": "assets/dance-voice/es/dance_like_a-chicken.wav?v=9d539dc9",
+    "durationMs": 1685,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  },
+  "¡Baila como una medusa!": {
+    "src": "assets/dance-voice/es/dance_like_a-jellyfish.wav?v=4db173d3",
+    "durationMs": 1798,
+    "voiceId": "XkYWpFwQBC6BQAmOAumT"
+  }
+}
