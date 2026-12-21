@@ -571,6 +571,10 @@ button:active {
   transition: all 0.3s ease;
 }
 
+.level-selector.hidden {
+  display: none;
+}
+
 .level-selector button {
   padding: 6px 12px;
   font-size: 14px;

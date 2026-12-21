@@ -35,6 +35,7 @@ export interface StageConfig {
   name: string;           // Message key for stage name
   concept: string;        // Message key for concept description
   blocks: string[];       // Block types available in this stage
+  freePlay?: boolean;     // No level progression: hides the level label and Back/Next controls
 }
 
 /**
@@ -143,6 +144,7 @@ export const STAGES: StageConfig[] = [
     id: 7,
     name: 'MAZE_STAGE_7_NAME',
     concept: 'MAZE_STAGE_7_CONCEPT',
+    freePlay: true,
     blocks: ['dance_repeat', 'dance_clap', 'dance_spin', 'dance_like_a', 'dance_pull_face', 'dance_freeze'],
   },
 ];
@@ -963,6 +965,29 @@ export function getStageForLevel(levelIndex: number, usePractice: boolean): numb
     return 1;
   }
   return levels[levelIndex].stage;
+}
+
+/**
+ * Whether a level belongs to a free-play stage, i.e. one with no level order
+ * to step through. Such stages are entered and left by choosing a stage.
+ * @param levelIndex 0-based level index
+ * @param usePractice Whether to use practice levels
+ */
+export function isFreePlayLevel(levelIndex: number, usePractice: boolean): boolean {
+  const stageId = getStageForLevel(levelIndex, usePractice);
+  return STAGES.find(s => s.id === stageId)?.freePlay ?? false;
+}
+
+/**
+ * Whether the level progression continues after a level. It ends before any
+ * free-play stage.
+ * @param levelIndex 0-based level index
+ * @param usePractice Whether to use practice levels
+ */
+export function hasNextLevel(levelIndex: number, usePractice: boolean): boolean {
+  return getLevelConfig(levelIndex + 1, usePractice) !== null &&
+    !isFreePlayLevel(levelIndex, usePractice) &&
+    !isFreePlayLevel(levelIndex + 1, usePractice);
 }
 
 /**

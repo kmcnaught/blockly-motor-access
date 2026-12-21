@@ -28,7 +28,7 @@ import {registerFlyoutCursor} from '../../src/flyout_cursor';
 import {registerNavigationDeferringToolbox} from '../../src/navigation_deferring_toolbox';
 import {registerMazeBlocks, refreshForwardIcons, setCurrentSkin} from './blocks';
 import {themeFor} from './themes';
-import {MazeGame, getMaxBlocksForLevel, getStageForLevel, getFirstLevelIndexForStage, getLevelsForStage, getLevelConfig, isDanceLevel, STAGES, CODING_LEVELS, GRID_STAGES, getGridStageConfig, type ResultType, type GridStageConfig} from './maze';
+import {MazeGame, getMaxBlocksForLevel, getStageForLevel, getFirstLevelIndexForStage, getLevelsForStage, getLevelConfig, isDanceLevel, isFreePlayLevel, hasNextLevel, STAGES, CODING_LEVELS, GRID_STAGES, getGridStageConfig, type ResultType, type GridStageConfig} from './maze';
 import {DanceStage} from './dance-stage';
 import {loadMessages, getBrowserLocale, msg, applyDataMsg, type SupportedLocale} from './messages';
 import {ImmediateModeController} from './immediate-mode';
@@ -1563,7 +1563,6 @@ function populateStageDropdown(): void {
 // Update level display
 function updateLevelDisplay() {
   const currentLevel = mazeGame.getLevel();
-  const maxLevel = MazeGame.getMaxLevel();
   const isPractice = MazeGame.isPracticeModeEnabled();
   const stage = getStageForLevel(currentLevel - 1, isPractice);
 
@@ -1599,13 +1598,17 @@ function updateLevelDisplay() {
     }
   }
 
+  // Free-play stages have no level order, so there is nothing to step through.
+  document.querySelector('.level-selector')?.classList.toggle(
+    'hidden', isFreePlayLevel(currentLevel - 1, isPractice));
+
   if (prevButton) {
     prevButton.disabled = currentLevel <= 1;
   }
 
   if (nextButton) {
     // In practice mode, keep enabled on last level to show graduation modal
-    nextButton.disabled = currentLevel >= maxLevel && !MazeGame.isPracticeModeEnabled();
+    nextButton.disabled = !hasNextLevel(currentLevel - 1, isPractice) && !isPractice;
   }
 
   // Update level instruction based on current level
@@ -2331,8 +2334,8 @@ function showResultModal(type: ResultType): void {
 
   // Ghost runs never advance to next level - they're informational only
   const currentLevel = mazeGame.getLevel();
-  const maxLevel = MazeGame.getMaxLevel();
-  isNextLevelPrompt = !isGhost && type === 'success' && currentLevel < maxLevel;
+  isNextLevelPrompt = !isGhost && type === 'success' &&
+    hasNextLevel(currentLevel - 1, MazeGame.isPracticeModeEnabled());
 
   // Set title (short phrase)
   if (isGhost) {
@@ -4012,9 +4015,11 @@ function performLevelTransition(newLevel: number, showBanner: boolean = true, sh
 /**
  * Go to previous level (shared by button and keyboard shortcut).
  * Does not show stage intro dialog when going backwards.
+ * No-op in free-play stages.
  */
 function goToPreviousLevel() {
   if (isTransitioning) return;
+  if (isFreePlayLevel(mazeGame.getLevel() - 1, MazeGame.isPracticeModeEnabled())) return;
   const currentLevel = mazeGame.getLevel();
   if (currentLevel > 1) {
     const newLevel = currentLevel - 1;
@@ -4026,12 +4031,13 @@ function goToPreviousLevel() {
  * Go to next level (shared by button and keyboard shortcut).
  * Shows graduation modal if at last practice level.
  * In grid coding mode, shows stage completion dialog at end of Stage 1.
+ * No-op in free-play stages.
  */
 function goToNextLevel() {
   if (isTransitioning) return;
+  if (isFreePlayLevel(mazeGame.getLevel() - 1, MazeGame.isPracticeModeEnabled())) return;
   dismissOpenDialogs();
   const currentLevel = mazeGame.getLevel();
-  const maxLevel = MazeGame.getMaxLevel();
 
   // In grid coding mode, restrict to Stage 1 levels only
   if (isGridCodingMode) {
@@ -4049,7 +4055,7 @@ function goToNextLevel() {
     }
   }
 
-  if (currentLevel < maxLevel) {
+  if (hasNextLevel(currentLevel - 1, MazeGame.isPracticeModeEnabled())) {
     const newLevel = currentLevel + 1;
     performLevelTransition(newLevel, true);
   } else if (MazeGame.isPracticeModeEnabled()) {

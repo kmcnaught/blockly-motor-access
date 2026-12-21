@@ -244,9 +244,10 @@ function measureGameChromeV(): number {
   const gcStyle = getComputedStyle(gameContainer);
   const lsStyle = getComputedStyle(levelSel);
   // In compact mode the level-selector is position:absolute — it leaves the flex flow
-  // and contributes zero height to the layout. Only count it when it's in-flow.
+  // and contributes zero height to the layout. In free-play stages it is display:none,
+  // where computed margins are still non-zero. Only count it when it's in-flow.
   const isCompact = gameContainer.classList.contains('compact');
-  const levelSelFlexH = isCompact
+  const levelSelFlexH = isCompact || lsStyle.display === 'none'
     ? 0
     : levelSel.offsetHeight + parseFloat(lsStyle.marginTop) + parseFloat(lsStyle.marginBottom);
   // Use a minimum floor for game-controls height: on first layout the element may
